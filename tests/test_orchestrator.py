@@ -166,3 +166,13 @@ def test_echoable_drops_blocks_before_fallback():
     assert [b.get("signature") or b["type"] for b in _echoable(content)] == ["text", "fallback", "b", "text"]
     plain = [{"type": "text", "text": "x"}]
     assert _echoable(plain) is plain
+
+
+async def test_missing_api_key_becomes_llm_error(monkeypatch, tmp_path):
+    for var in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    llm = AnthropicLLM(model="claude-opus-5-5")
+    with pytest.raises(LLMError, match="Chave da API"):
+        await llm.complete("sistema", [{"role": "user", "content": "oi"}], [])

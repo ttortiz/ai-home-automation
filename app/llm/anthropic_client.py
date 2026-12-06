@@ -15,6 +15,10 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 _DROP_BEFORE_FALLBACK = {"thinking", "redacted_thinking", "tool_use"}
 
 
+# Erro de credencial ausente do SDK (nome varia entre versões).
+_CREDENTIALS_ERROR: type[Exception] = getattr(anthropic, "CredentialsError", LookupError)
+
+
 class LLMError(RuntimeError):
     """Falha ao falar com o LLM, com mensagem já adequada para o usuário."""
 
@@ -43,8 +47,9 @@ class AnthropicLLM:
         use_fallbacks: bool = True,
         client: anthropic.AsyncAnthropic | None = None,
     ) -> None:
-        # Sem argumentos o SDK lê ANTHROPIC_API_KEY (ou o login do `ant`).
-        self.client = client or anthropic.AsyncAnthropic()
+        # Criado no primeiro uso: sem credencial o serviço ainda sobe e responde
+        # com uma mensagem clara, em vez de falhar no startup.
+        self._client = client
         self.model = model
         self.effort = effort
         self.max_tokens = max_tokens
@@ -66,7 +71,10 @@ class AnthropicLLM:
             kwargs["betas"] = [FALLBACK_BETA]
             kwargs["fallbacks"] = "default"
         try:
-            resp = await self.client.beta.messages.create(**kwargs)
+            if self._client is None:
+                # Sem argumentos o SDK lê ANTHROPIC_API_KEY (ou o login do `ant`).
+                self._client = anthropic.AsyncAnthropic()
+            resp = await self._client.beta.messages.create(**kwargs)
         except anthropic.AuthenticationError as e:
             raise LLMError("Chave da API do Claude inválida ou ausente.") from e
         except anthropic.PermissionDeniedError as e:
@@ -80,6 +88,14 @@ class AnthropicLLM:
             raise LLMError(f"Erro na API do Claude ({e.status_code}).") from e
         except anthropic.APIConnectionError as e:
             raise LLMError("Sem conexão com a API do Claude.") from e
+        except _CREDENTIALS_ERROR as e:
+            raise LLMError("Chave da API do Claude inválida ou ausente.") from e
+        except TypeError as e:
+            # Sem ANTHROPIC_API_KEY (nem outra credencial) o SDK falha ao montar
+            # os headers, antes de qualquer chamada, com um TypeError.
+            if "authentication method" in str(e):
+                raise LLMError("Chave da API do Claude inválida ou ausente.") from e
+            raise
 
         content = [b.model_dump(mode="json", exclude_none=True) for b in resp.content]
         text = "".join(b["text"] for b in content if b.get("type") == "text").strip()
