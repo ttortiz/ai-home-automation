@@ -1,24 +1,49 @@
 # ai-home-automation
 
-Orquestrador de agentes de IA para automação residencial e, depois, outras áreas do dia a dia.
+Orquestrador de IA para a casa e, depois, outras áreas do dia a dia.
 
-O Home Assistant é a fonte da verdade da casa e roda numa VM UTM no Mac mini. Este repositório guarda o núcleo que conversa com ele: um orquestrador único, com tools por domínio, que consome dinamicamente o MCP Server oficial do Home Assistant.
+O Home Assistant é a fonte da verdade da casa e roda numa VM UTM no Mac mini. Este serviço recebe pedidos em linguagem natural, usa o Claude para decidir o que fazer e age na casa pelas tools que o MCP Server oficial do Home Assistant expõe, descobertas a cada pedido.
 
 ## Estado
 
-Ainda sem código. A primeira entrega é um agente de IA por voz configurado no próprio Home Assistant (Assist com integração de LLM). O orquestrador vem em seguida e assume esse papel.
+- **Agente de voz no próprio HA:** configuração manual, ver [guia de voz](docs/guia-voz.md).
+- **Orquestrador (este código):** API, página de teste, Postgres, log de ações e domínio casa via MCP. Falta a chave do Claude e o token do HA para o primeiro fluxo real. Ver [o que revisar](docs/revisar.md).
 
-## Documentos
+## Como rodar no Mac mini
 
-- [Visão e arquitetura](docs/visao.md)
-- [Decisões](docs/decisoes.md)
+Pré-requisitos: OrbStack e git.
 
-## Stack prevista
+```
+cp .env.example .env        # preencha ANTHROPIC_API_KEY, HA_TOKEN e API_TOKEN
+docker compose up -d --build
+curl http://localhost:8000/health
+```
 
-- Python 3.12 com `uv`, FastAPI
-- PostgreSQL
-- Docker Compose no OrbStack (Mac mini)
-- Cliente MCP oficial (`mcp`) apontando para `/api/mcp/assist` do Home Assistant
+Página de teste: `http://localhost:8000`. Cole o `API_TOKEN` em Configuração.
+
+## Desenvolvimento
+
+```
+uv sync
+uv run pytest
+```
+
+Os testes usam um LLM falso, SQLite e um servidor MCP local; não gastam API nem mexem na casa. Para comparar modelos com pedidos reais: `uv run python scripts/frases.py` (gasta tokens).
+
+## Estrutura
+
+```
+app/
+  main.py               FastAPI: /health, /v1/messages, página de teste
+  orchestrator.py       laço LLM + tools, histórico, log de ações, custo
+  contracts.py          InboundMessage, Reply, ToolProvider, LLMClient
+  llm/anthropic_client.py
+  domains/casa.py       tools do MCP do Home Assistant
+  db.py                 users, identities, sessions, messages, actions
+  channels/web/         página de teste
+config/assistente.yaml  instruções, usuários e preços
+docs/                   visão, decisões, guia de voz, o que revisar
+```
 
 ## Segredos
 
