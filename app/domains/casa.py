@@ -50,7 +50,7 @@ class CasaDomain:
             )
             session = await stack.enter_async_context(ClientSession(read, write))
             await session.initialize()
-        except BaseException as e:
+        except Exception as e:
             await stack.aclose()
             log.warning("ha_mcp_connect_failed", extra={"error": repr(e)})
             raise HomeUnavailable(f"Não consegui conectar ao MCP do HA: {e!r}") from e
