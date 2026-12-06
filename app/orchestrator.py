@@ -1,0 +1,181 @@
+"""Orquestrador: um laço de LLM com as tools de todos os domínios ativos."""
+
+import asyncio
+import logging
+import time
+from contextlib import AsyncExitStack
+from datetime import date
+from typing import Any, Callable
+
+from sqlalchemy import select
+
+from app.contracts import ActionLog, Context, InboundMessage, LLMClient, LLMResponse, Reply, ToolCall, ToolProvider, ToolResult
+from app.db import Action, ChatSession, Database, Message, resolve_user
+from app.llm.anthropic_client import LLMError
+
+log = logging.getLogger(__name__)
+
+WEEKDAYS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
+
+
+class UnknownIdentity(Exception):
+    pass
+
+
+class Orchestrator:
+    def __init__(
+        self,
+        db: Database,
+        llm: LLMClient,
+        providers: Callable[[], list[ToolProvider]],
+        config: dict[str, Any],
+        max_rounds: int = 8,
+        today: Callable[[], date] = date.today,
+    ) -> None:
+        self.db = db
+        self.llm = llm
+        self.providers = providers  # fábrica: uma instância nova por pedido
+        self.config = config
+        self.max_rounds = max_rounds
+        self.today = today
+        # Últimas tools vistas por domínio. Se um domínio cair no meio de uma
+        # conversa, o histórico ainda tem tool_use dele e a API exige que essas
+        # tools continuem declaradas; as chamadas então voltam com erro.
+        self._tool_cache: dict[str, list] = {}
+
+    async def handle(self, msg: InboundMessage) -> Reply:
+        async with self.db.sessionmaker() as db:
+            user_id = await resolve_user(db, msg.channel, msg.external_user_id)
+            if user_id is None:
+                raise UnknownIdentity(f"{msg.channel}:{msg.external_user_id}")
+
+            chat = await db.get(ChatSession, msg.session_id) if msg.session_id else None
+            if chat is None or chat.user_id != user_id:
+                chat = ChatSession(user_id=user_id, channel=msg.channel)
+                db.add(chat)
+                await db.flush()
+            ctx = Context(user_id=user_id, session_id=chat.id, channel=msg.channel)
+
+            rows = await db.scalars(select(Message).where(Message.session_id == chat.id).order_by(Message.id))
+            history: list[dict[str, Any]] = [{"role": m.role, "content": m.content} for m in rows]
+            user_msg = {"role": "user", "content": [{"type": "text", "text": msg.text}]}
+            history.append(user_msg)
+            db.add(Message(session_id=chat.id, role="user", content=user_msg["content"]))
+            await db.commit()
+
+            actions: list[ActionLog] = []
+            async with AsyncExitStack() as stack:
+                tools, owner, notes = await self._open_providers(stack)
+                system = self._system_prompt(notes)
+                text = await self._loop(db, ctx, system, history, tools, owner, actions)
+            await db.commit()
+            return Reply(session_id=chat.id, text=text, actions=actions)
+
+    async def _open_providers(self, stack: AsyncExitStack):
+        tools, owner, notes = [], {}, []
+        for provider in self.providers():
+            try:
+                await stack.enter_async_context(provider)
+                specs = await provider.list_tools()
+                extra = await provider.extra_context()
+            except Exception as e:
+                log.warning("domain_unavailable", extra={"domain": provider.name, "error": repr(e)})
+                notes.append(
+                    f"O domínio '{provider.name}' está indisponível agora ({type(e).__name__}). "
+                    "Se o pedido depender dele, diga isso claramente e não invente resultados."
+                )
+                tools.extend(self._tool_cache.get(provider.name, []))
+                continue
+            self._tool_cache[provider.name] = specs
+            tools.extend(specs)
+            owner.update({t.name: provider for t in specs})
+            if provider.instructions:
+                notes.append(provider.instructions.strip())
+            if extra:
+                notes.append(f"Contexto fornecido pelo domínio '{provider.name}':\n{extra}")
+        return tools, owner, notes
+
+    def _system_prompt(self, notes: list[str]) -> str:
+        d = self.today()
+        parts = [self.config.get("system", "").strip(), *notes]
+        parts.append(f"Hoje é {WEEKDAYS[d.weekday()]}, {d.isoformat()}.")
+        return "\n\n".join(p for p in parts if p)
+
+    async def _loop(self, db, ctx, system, history, tools, owner, actions) -> str:
+        last: LLMResponse | None = None
+        for _ in range(self.max_rounds):
+            try:
+                last = await self.llm.complete(system, history, tools)
+            except LLMError as e:
+                return f"Não consegui pensar na resposta agora: {e}"
+            if not last.content:
+                # Recusa antes de qualquer saída: nada a guardar no histórico.
+                break
+            history.append({"role": "assistant", "content": last.content})
+            db.add(
+                Message(
+                    session_id=ctx.session_id,
+                    role="assistant",
+                    content=last.content,
+                    model=last.model,
+                    input_tokens=last.input_tokens,
+                    output_tokens=last.output_tokens,
+                    cache_read_tokens=last.cache_read_tokens,
+                    cache_write_tokens=last.cache_write_tokens,
+                    cost_usd=self._cost(last),
+                )
+            )
+            await db.commit()
+            if not last.tool_calls:
+                break
+            if last.stop_reason != "tool_use":
+                # Resposta cortada no meio de uma chamada: fecha cada tool_use com
+                # um erro para o histórico continuar válido na próxima rodada.
+                skipped = [(c, ToolResult(text="Não executado.", is_error=True)) for c in last.tool_calls]
+                tool_msg = self.llm.tool_results_message(skipped)
+                db.add(Message(session_id=ctx.session_id, role="user", content=tool_msg["content"]))
+                await db.commit()
+                break
+            results = await asyncio.gather(*(self._run_tool(db, ctx, owner, c, actions) for c in last.tool_calls))
+            tool_msg = self.llm.tool_results_message(list(zip(last.tool_calls, results)))
+            history.append(tool_msg)
+            db.add(Message(session_id=ctx.session_id, role="user", content=tool_msg["content"]))
+            await db.commit()
+        else:
+            return (last.text if last and last.text else "") or "Precisei de passos demais para esse pedido e parei."
+        return (last.text if last else "") or "Pronto."
+
+    async def _run_tool(self, db, ctx: Context, owner, call: ToolCall, actions: list[ActionLog]) -> ToolResult:
+        provider = owner.get(call.name)
+        start = time.monotonic()
+        if provider is None:
+            result = ToolResult(text=f"Tool indisponível agora: {call.name}", is_error=True)
+        else:
+            try:
+                result = await provider.call(call.name, call.arguments, ctx)
+            except Exception as e:
+                result = ToolResult(text=f"Erro inesperado: {e}", is_error=True)
+        ms = int((time.monotonic() - start) * 1000)
+        entry = ActionLog(
+            domain=provider.name if provider else "?",
+            tool=call.name,
+            arguments=call.arguments,
+            status="error" if result.is_error else "ok",
+            result=result.text[:4000],
+            duration_ms=ms,
+        )
+        actions.append(entry)
+        db.add(Action(session_id=ctx.session_id, user_id=ctx.user_id, channel=ctx.channel, **entry.model_dump()))
+        log.info("action", extra={"session_id": ctx.session_id, **entry.model_dump(exclude={"result"})})
+        return result
+
+    def _cost(self, r: LLMResponse) -> float:
+        p = (self.config.get("precos_usd_por_milhao") or {}).get(r.model) or {}
+        if not p:
+            return 0.0
+        return (
+            r.input_tokens * p.get("input", 0)
+            + r.output_tokens * p.get("output", 0)
+            + r.cache_read_tokens * p.get("cache_read", 0)
+            + r.cache_write_tokens * p.get("cache_write", 0)
+        ) / 1_000_000

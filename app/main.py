@@ -1,0 +1,116 @@
+"""API HTTP do núcleo: /health, /v1/messages e a página de teste."""
+
+import hmac
+import json
+import logging
+import os
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
+
+from app.contracts import InboundMessage, Reply
+from app.db import Database
+from app.domains.casa import CasaDomain, ha_reachable
+from app.llm.anthropic_client import AnthropicLLM
+from app.orchestrator import Orchestrator, UnknownIdentity
+from app.settings import Settings, get_settings, load_assistant_config
+
+WEB_PAGE = Path(__file__).parent / "channels" / "web" / "index.html"
+_STD_ATTRS = set(logging.LogRecord("", 0, "", 0, "", None, None).__dict__) | {"message", "asctime"}
+
+
+class JsonFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        data = {"ts": self.formatTime(record), "level": record.levelname, "logger": record.name, "msg": record.getMessage()}
+        data.update({k: v for k, v in record.__dict__.items() if k not in _STD_ATTRS})
+        if record.exc_info:
+            data["exc"] = self.formatException(record.exc_info)
+        return json.dumps(data, ensure_ascii=False, default=str)
+
+
+def setup_logging(level: str) -> None:
+    handler = logging.StreamHandler()
+    handler.setFormatter(JsonFormatter())
+    logging.basicConfig(level=level, handlers=[handler], force=True)
+
+
+def build_orchestrator(settings: Settings, db: Database, config: dict) -> Orchestrator:
+    llm = AnthropicLLM(
+        model=settings.llm_model,
+        effort=settings.llm_effort,
+        max_tokens=settings.llm_max_tokens,
+        use_fallbacks=settings.llm_use_fallbacks,
+    )
+    casa_instructions = (config.get("dominios") or {}).get("casa", {}).get("instrucoes", "")
+
+    def providers():
+        return [CasaDomain(settings.ha_mcp_url, settings.ha_token, casa_instructions)]
+
+    tz = ZoneInfo(settings.timezone)
+    return Orchestrator(
+        db, llm, providers, config,
+        max_rounds=settings.max_tool_rounds,
+        today=lambda: datetime.now(tz).date(),
+    )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = get_settings()
+    setup_logging(settings.log_level)
+    config = load_assistant_config(settings.assistant_config)
+    db = Database(settings.database_url)
+    await db.create_all()
+    await db.seed_users(config.get("usuarios", []))
+    app.state.settings = settings
+    app.state.db = db
+    app.state.orchestrator = build_orchestrator(settings, db, config)
+    if not settings.api_token:
+        logging.getLogger(__name__).warning("api_token_missing")
+    yield
+    await db.dispose()
+
+
+app = FastAPI(title="ai-home-automation", lifespan=lifespan)
+
+
+def require_token(x_api_key: str = Header(default="")) -> None:
+    expected = app.state.settings.api_token
+    if not expected:
+        raise HTTPException(503, "API_TOKEN não configurado no servidor.")
+    if not hmac.compare_digest(x_api_key, expected):
+        raise HTTPException(401, "Token inválido.")
+
+
+@app.get("/health")
+async def health():
+    s: Settings = app.state.settings
+    db_ok = await app.state.db.ping()
+    ha = await ha_reachable(s.ha_url)
+    checks = {
+        "db": db_ok,
+        "ha": ha,
+        "ha_token_configurado": bool(s.ha_token),
+        "llm_chave_configurada": bool(os.environ.get("ANTHROPIC_API_KEY")),
+        "api_token_configurado": bool(s.api_token),
+        "modelo": s.llm_model,
+    }
+    status = "ok" if db_ok and ha["ok"] else "degradado"
+    return {"status": status, **checks}
+
+
+@app.post("/v1/messages", response_model=Reply, dependencies=[Depends(require_token)])
+async def post_message(msg: InboundMessage) -> Reply:
+    try:
+        return await app.state.orchestrator.handle(msg)
+    except UnknownIdentity:
+        raise HTTPException(403, "Usuário desconhecido neste canal.")
+
+
+@app.get("/", include_in_schema=False)
+async def web_page():
+    return FileResponse(WEB_PAGE)

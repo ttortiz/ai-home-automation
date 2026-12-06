@@ -1,0 +1,32 @@
+# Para o Thiago revisar
+
+Decisões que tomei sozinho na noite de 05/12 e o que depende de você. Tudo aqui é reversível.
+
+## Pendências (só você pode fazer)
+
+- [ ] **Chave da API do Claude:** criar em console.anthropic.com e definir um teto de gasto mensal.
+- [ ] **Agente de voz no HA:** seguir o [guia de voz](guia-voz.md), etapas V1 a V7. Inclui escolher Home Assistant Cloud ou Whisper + Piper.
+- [ ] **Token do HA para o orquestrador:** criar o usuário `orquestrador` (não administrador), entrar com ele, Perfil > Segurança > Tokens de acesso de longa duração > Criar. Colar em `HA_TOKEN` no `.env` do Mac mini.
+- [ ] **MCP Server no HA:** Configurações > Dispositivos e serviços > Adicionar integração > Model Context Protocol Server. Deixar "Read-only" ligado no começo.
+- [ ] **Chave no `.env`:** colar a chave em `ANTHROPIC_API_KEY` no `.env` do Mac mini e rodar `docker compose up -d`.
+- [ ] **Testar a página:** abrir `http://localhost:8000` no Mac mini, colar o `API_TOKEN` do `.env` em Configuração e perguntar "quais luzes estão acesas?".
+- [ ] **IPv4 fixo na VM** (opcional, recomendado): ver a decisão 1 abaixo.
+
+## Decisões tomadas por mim
+
+| # | Decisão | Por quê | Como reverter |
+|---|---|---|---|
+| 1 | Containers falam com o HA pelo IPv6 atual, com `network_mode: host` | A VM só tem IPv6 e a rede padrão dos containers não alcança IPv6 | Dar IPv4 fixo à VM, trocar `HA_URL` no `.env` e tirar `network_mode: host` do compose |
+| 2 | Modelo `claude-sonnet-5-5` com esforço `low` (trocado do Opus a pedido do Thiago) | Sonnet custa metade do Opus e dá conta dos comandos da casa; esforço baixo deixa as respostas mais rápidas e baratas | `LLM_MODEL` e `LLM_EFFORT` no `.env`. Para mais qualidade, `claude-opus-5-5`; para gastar ainda menos, `claude-haiku-5-5` (sem fallback no servidor: desligue `LLM_USE_FALLBACKS`) |
+| 3 | Fallback automático do lado do servidor ligado | Se o modelo recusar um pedido por política, a API tenta outro modelo na mesma chamada | `LLM_USE_FALLBACKS=false` |
+| 4 | Tabelas criadas no startup, sem Alembic por enquanto | Menos peças na v1; não há dados a migrar ainda | Adicionar Alembic na primeira mudança de schema |
+| 5 | API protegida por um token compartilhado (`API_TOKEN`) no header `X-API-Key` | Simples e suficiente na rede local | Trocar por login quando houver acesso remoto |
+| 6 | Só o usuário Thiago, no canal `web`, cadastrado em `config/assistente.yaml` | Identidade desde o início; qualquer outro é recusado com 403 | Adicionar pessoas e canais no YAML |
+| 7 | Uma sessão MCP por pedido | Simples; reaproveitar conexão só se a latência incomodar | Manter a sessão aberta entre pedidos |
+| 8 | SDKs atuais: `anthropic` 2.x e `mcp` 2.x | São as versões publicadas hoje; a API do MCP mudou nomes na 2.x | Fixar versões menores no `pyproject.toml` |
+| 9 | Porta 8000 no Mac mini, só na rede local | Sem exposição à internet, como o documento de visão pede | `--port` no Dockerfile |
+
+## Ainda não validado
+
+- **Autenticação do MCP com token de longa duração.** A documentação do HA só descreve OAuth. O código envia `Authorization: Bearer <HA_TOKEN>`. Testei contra um servidor MCP local, não contra o HA. Se o HA recusar, o `/health` continua ok, mas as respostas vão dizer que a casa está indisponível e o log mostra `ha_mcp_connect_failed`. Plano B: OAuth.
+- **Chamadas reais ao Claude.** Sem a chave, só testei com um LLM falso.

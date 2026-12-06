@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Casa IA · teste</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 16px; color: #222; }
+  #log { border: 1px solid #ddd; border-radius: 8px; padding: 12px; height: 60vh; overflow-y: auto; background: #fafafa; }
+  .msg { margin: 8px 0; white-space: pre-wrap; }
+  .user { text-align: right; }
+  .user span { background: #dbeafe; }
+  .bot span { background: #fff; border: 1px solid #e5e5e5; }
+  .msg span { display: inline-block; padding: 8px 12px; border-radius: 12px; max-width: 85%; text-align: left; }
+  .actions { font-size: 12px; color: #666; margin-top: 4px; }
+  form { display: flex; gap: 8px; margin-top: 12px; }
+  input[type=text] { flex: 1; padding: 10px; font-size: 16px; }
+  button { padding: 10px 16px; font-size: 16px; }
+  details { margin-bottom: 12px; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>Casa IA</h1>
+<details>
+  <summary>Configuração</summary>
+  <p><label>Token da API <input id="token" type="password" size="30"></label></p>
+  <p><label>Usuário <input id="user" type="text" value="thiago" size="12"></label>
+     <button id="nova" type="button">Nova conversa</button></p>
+</details>
+<div id="log"></div>
+<form id="form">
+  <input id="text" type="text" placeholder="Ex.: quais luzes estão acesas?" autocomplete="off" required>
+  <button>Enviar</button>
+</form>
+<script>
+const $ = (id) => document.getElementById(id);
+$("token").value = localStorage.getItem("token") || "";
+$("token").onchange = () => localStorage.setItem("token", $("token").value);
+let sessionId = localStorage.getItem("session") || null;
+$("nova").onclick = () => { sessionId = null; localStorage.removeItem("session"); $("log").innerHTML = ""; };
+
+function add(cls, text, actions) {
+  const div = document.createElement("div");
+  div.className = "msg " + cls;
+  const span = document.createElement("span");
+  span.textContent = text;
+  div.appendChild(span);
+  if (actions && actions.length) {
+    const a = document.createElement("div");
+    a.className = "actions";
+    a.textContent = actions.map(x => `${x.status === "ok" ? "✓" : "✗"} ${x.tool} (${x.duration_ms} ms)`).join(" · ");
+    div.appendChild(a);
+  }
+  $("log").appendChild(div);
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text) return;
+  $("text").value = "";
+  add("user", text);
+  try {
+    const r = await fetch("/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-API-Key": $("token").value },
+      body: JSON.stringify({ channel: "web", external_user_id: $("user").value, session_id: sessionId, text }),
+    });
+    const data = await r.json();
+    if (!r.ok) { add("bot", "Erro: " + (data.detail || r.status)); return; }
+    sessionId = data.session_id;
+    localStorage.setItem("session", sessionId);
+    add("bot", data.text, data.actions);
+  } catch (err) {
+    add("bot", "Erro de conexão: " + err);
+  }
+};
+</script>
+</body>
+</html>
