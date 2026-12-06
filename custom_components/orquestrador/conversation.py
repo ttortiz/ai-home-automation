@@ -1,6 +1,7 @@
 """Agente de conversa que repassa cada frase ao orquestrador e devolve a resposta."""
 
 import logging
+import re
 from typing import Literal
 
 from homeassistant.components import conversation
@@ -16,6 +17,20 @@ from .client import OrquestradorError, send_message
 from .const import CONF_API_TOKEN, CONF_URL, CONF_USER_ID, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
+
+# Fim de frase: ponto, exclamação ou interrogação, seguidos de espaço ou fim do texto.
+_SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
+
+
+def expects_reply(text: str) -> bool:
+    """Se a resposta pede uma réplica, para o satélite reabrir o microfone.
+
+    O modelo às vezes pergunta e ainda completa a frase ("Qual luz? A da sala ou a do quarto."),
+    ou termina com aspas, parênteses ou emoji depois do "?". Por isso olha a última e a penúltima
+    frase, e não só o último caractere.
+    """
+    sentences = [s for s in _SENTENCE_END.split(text.strip()) if s]
+    return any("?" in s for s in sentences[-2:])
 
 
 async def async_setup_entry(
@@ -83,5 +98,5 @@ class OrquestradorAgent(conversation.ConversationEntity, conversation.AbstractCo
             response=response,
             conversation_id=conv_id,
             # Se a resposta for uma pergunta, o satélite volta a ouvir sem wake word.
-            continue_conversation=text.rstrip().endswith("?"),
+            continue_conversation=expects_reply(text),
         )

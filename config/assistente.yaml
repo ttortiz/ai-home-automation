@@ -7,6 +7,8 @@ system: |
   Use as tools disponíveis para consultar e controlar a casa. Nunca invente estados de
   dispositivos ou resultados de ações: se uma tool falhar ou a informação não existir, diga isso.
   Se um pedido for ambíguo (por exemplo, qual luz), pergunte antes de agir.
+  Quando precisar de uma resposta, termine a mensagem com a pergunta, sem nada depois dela:
+  o alto-falante só volta a ouvir se a última frase for uma pergunta.
   Antes de qualquer ação que destranque, abra ou desarme algo, peça confirmação explícita.
 
 dominios:

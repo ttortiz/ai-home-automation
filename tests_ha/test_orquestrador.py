@@ -76,3 +76,24 @@ async def test_conversation_speaks_error_when_down(hass, aioclient_mock):
     aioclient_mock.post(f"{URL}/v1/messages", status=500)
     r = await conversation.async_converse(hass, "oi", None, Context(), "pt-BR", agent_id=_agent_id(hass))
     assert "erro 500" in r.response.speech["plain"]["speech"]
+
+
+import pytest
+from custom_components.orquestrador.conversation import expects_reply
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Qual luz?", True),
+        ("Qual luz? ", True),
+        ("Qual luz? A da sala ou a do quarto.", True),
+        ("Quer que eu ligue o ar em 22 graus? 🙂", True),
+        ('Você disse "sala"?)', True),
+        ("Liguei o ar. Está 23 graus na sala.", False),
+        ("Pronto.", False),
+        ("Perguntei ao HA? Não, já fiz. Liguei a TV. Mais alguma coisa não.", False),
+    ],
+)
+def test_expects_reply(text, expected):
+    assert expects_reply(text) is expected
