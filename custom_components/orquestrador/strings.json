@@ -1,0 +1,23 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Orquestrador de IA",
+        "description": "Endereço do orquestrador no Mac mini (IP da rede local, porta 8000), o API_TOKEN do .env e a identidade com que o HA fala com ele.",
+        "data": {
+          "url": "Endereço (ex.: http://192.168.0.10:8000)",
+          "api_token": "API_TOKEN",
+          "external_user_id": "Identidade (canal ha)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Não consegui abrir /health nesse endereço. Confira o IP do Mac mini e se o orquestrador está rodando.",
+      "invalid_auth": "O orquestrador recusou: confira o API_TOKEN e se a identidade existe em config/assistente.yaml (canal ha).",
+      "unknown": "Erro inesperado ao testar o orquestrador. Veja o log dele."
+    },
+    "abort": {
+      "already_configured": "Esse orquestrador já está configurado."
+    }
+  }
+}

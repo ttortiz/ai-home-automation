@@ -7,6 +7,7 @@ O Home Assistant é a fonte da verdade da casa e roda numa VM UTM no Mac mini. E
 ## Estado
 
 - **Agente de voz no próprio HA:** configuração manual, ver [guia de voz](docs/guia-voz.md).
+- **Satélite de voz ESP32-S3-BOX-3B:** ver [guia do BOX-3](docs/guia-box3.md). A integração `custom_components/orquestrador` faz do orquestrador o agente de conversa do Assist.
 - **Orquestrador (este código):** API, página de teste, Postgres, log de ações e domínio casa via MCP. Falta a chave do Claude e o token do HA para o primeiro fluxo real. Ver [o que revisar](docs/revisar.md).
 
 ## Como rodar no Mac mini
@@ -28,6 +29,8 @@ uv sync
 uv run pytest
 ```
 
+Testes da integração do HA (precisa de `pip install pytest-homeassistant-custom-component` num venv à parte): `PYTHONPATH=. pytest tests_ha`.
+
 Os testes usam um LLM falso, SQLite e um servidor MCP local; não gastam API nem mexem na casa. Para comparar modelos com pedidos reais: `uv run python scripts/frases.py` (gasta tokens).
 
 ## Estrutura
@@ -41,6 +44,8 @@ app/
   domains/casa.py       tools do MCP do Home Assistant
   db.py                 users, identities, sessions, messages, actions
   channels/web/         página de teste
+custom_components/
+  orquestrador/         integração do HA: agente de conversa que repassa ao orquestrador
 config/assistente.yaml  instruções, usuários e preços
 docs/                   visão, decisões, guia de voz, o que revisar
 ```
