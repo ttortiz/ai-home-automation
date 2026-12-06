@@ -17,7 +17,7 @@ Decisões que tomei sozinho na noite de 05/12 e o que depende de você. Tudo aqu
 | # | Decisão | Por quê | Como reverter |
 |---|---|---|---|
 | 1 | Containers falam com o HA pelo IPv6 atual, com `network_mode: host` | A VM só tem IPv6 e a rede padrão dos containers não alcança IPv6 | Dar IPv4 fixo à VM, trocar `HA_URL` no `.env` e tirar `network_mode: host` do compose |
-| 2 | Modelo `claude-opus-5-5` com esforço `low` | Opus é o modelo atual recomendado; esforço baixo deixa as respostas da casa mais rápidas e baratas | `LLM_MODEL` e `LLM_EFFORT` no `.env`. Para gastar menos, `claude-haiku-5-5` |
+| 2 | Modelo `claude-sonnet-5-5` com esforço `low` (trocado do Opus a pedido do Thiago) | Sonnet custa metade do Opus e dá conta dos comandos da casa; esforço baixo deixa as respostas mais rápidas e baratas | `LLM_MODEL` e `LLM_EFFORT` no `.env`. Para mais qualidade, `claude-opus-5-5`; para gastar ainda menos, `claude-haiku-5-5` (sem fallback no servidor: desligue `LLM_USE_FALLBACKS`) |
 | 3 | Fallback automático do lado do servidor ligado | Se o modelo recusar um pedido por política, a API tenta outro modelo na mesma chamada | `LLM_USE_FALLBACKS=false` |
 | 4 | Tabelas criadas no startup, sem Alembic por enquanto | Menos peças na v1; não há dados a migrar ainda | Adicionar Alembic na primeira mudança de schema |
 | 5 | API protegida por um token compartilhado (`API_TOKEN`) no header `X-API-Key` | Simples e suficiente na rede local | Trocar por login quando houver acesso remoto |

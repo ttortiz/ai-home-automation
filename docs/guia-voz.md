@@ -22,7 +22,7 @@ Pronto quando: a lista de expostas tem só essas entidades.
 2. Cole a chave da API.
 3. Na integração criada, abra o agente de conversa (ou "Adicionar agente de conversa") e configure:
    - **Controlar o Home Assistant:** marque **Assist**.
-   - **Modelo:** desmarque "recomendado" se quiser escolher; para começar, o padrão serve. Se quiser igualar ao orquestrador, `claude-opus-5-5`.
+   - **Modelo:** desmarque "recomendado" se quiser escolher; para começar, o padrão serve. Se quiser igualar ao orquestrador, `claude-sonnet-5-5`.
    - **Instruções:** cole o texto abaixo.
 
 ```

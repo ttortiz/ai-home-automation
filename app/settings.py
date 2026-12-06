@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     ha_token: str = ""
 
     # Claude. A chave pode vir de ANTHROPIC_API_KEY, lida pelo próprio SDK.
-    llm_model: str = "claude-opus-5-5"
+    llm_model: str = "claude-sonnet-5-5"
     llm_effort: str = "low"
     llm_max_tokens: int = 16000
     llm_use_fallbacks: bool = True
