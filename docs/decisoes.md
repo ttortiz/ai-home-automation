@@ -2,6 +2,10 @@
 
 Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [documento de visão](visao.md).
 
+## 2026-12-05: Primeira versão do orquestrador
+
+Claude (Anthropic) como provedor de LLM, escolhido pelo Thiago. As demais decisões desta versão, tomadas sem revisão e reversíveis, estão em [revisar.md](revisar.md).
+
 ## 2026-11-30: Agente de voz no Home Assistant antes do orquestrador
 
 Primeiro um agente de IA respondendo por voz, montado só com configuração do Home Assistant: integração oficial de LLM como agente de conversa do Assist, com "Prefer handling commands locally" ligado. Nada se perde depois: as entidades expostas são as mesmas que o MCP oferece ao orquestrador, as instruções do agente migram para o repositório e o pipeline de voz continua. Na Fase 5 só o agente de conversa é trocado pelo orquestrador.

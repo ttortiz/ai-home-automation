@@ -1,0 +1,48 @@
+"""Configuração vinda do ambiente (.env) e do arquivo YAML do assistente."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # Banco
+    database_url: str = "postgresql+asyncpg://nucleo:nucleo@localhost:5432/nucleo"
+
+    # Home Assistant. A VM hoje só tem IPv6 e responde na porta 80.
+    ha_url: str = "http://[2804:14d:32b4:5c1a::100b]"
+    ha_mcp_path: str = "/api/mcp/assist"
+    ha_token: str = ""
+
+    # Claude. A chave pode vir de ANTHROPIC_API_KEY, lida pelo próprio SDK.
+    llm_model: str = "claude-opus-5-5"
+    llm_effort: str = "low"
+    llm_max_tokens: int = 16000
+    llm_use_fallbacks: bool = True
+
+    # Acesso à API: token compartilhado enviado no header X-API-Key.
+    api_token: str = ""
+
+    assistant_config: Path = Path("config/assistente.yaml")
+    max_tool_rounds: int = 8
+    log_level: str = "INFO"
+    timezone: str = "America/Sao_Paulo"
+
+    @property
+    def ha_mcp_url(self) -> str:
+        return self.ha_url.rstrip("/") + self.ha_mcp_path
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+def load_assistant_config(path: Path) -> dict[str, Any]:
+    with path.open(encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}

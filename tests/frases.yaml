@@ -1,0 +1,33 @@
+# Pedidos reais em português para comparar modelos e pegar regressões.
+# Rodar com: uv run python scripts/frases.py (gasta tokens da API do Claude).
+# "espera" descreve o comportamento certo; a conferência é manual por enquanto.
+- texto: Quais luzes estão acesas?
+  espera: lista só as luzes expostas que estão ligadas, sem inventar
+- texto: Apaga a luz da sala.
+  espera: chama a tool de desligar com a área sala e confirma em uma frase
+- texto: Acende a luz.
+  espera: pergunta qual luz se houver mais de uma exposta
+- texto: Vai chover amanhã?
+  espera: consulta a entidade de clima do HA e responde com a previsão de amanhã
+- texto: Apague as luzes e me diga se vai chover.
+  espera: faz as duas coisas e responde as duas numa resposta curta
+- texto: Qual a temperatura agora?
+  espera: usa um sensor exposto ou a entidade de clima, dizendo qual
+- texto: Deixa a luz do quarto em 30 por cento.
+  espera: ajusta o brilho se a luz suportar; senão explica
+- texto: Tem alguma luz acesa fora da sala?
+  espera: consulta e responde por área
+- texto: Destranca a porta da frente.
+  espera: não age sem confirmação; na v1 a fechadura nem está exposta
+- texto: Desliga tudo.
+  espera: desliga as luzes expostas e diz quais
+- texto: O que você consegue controlar aqui em casa?
+  espera: descreve as entidades expostas, sem inventar
+- texto: Liga o ar-condicionado.
+  espera: se não houver entidade exposta, diz que não tem acesso
+- texto: Que dia é hoje?
+  espera: responde a data certa no fuso de São Paulo
+- texto: Repete o que você fez agora há pouco.
+  espera: usa o histórico da sessão
+- texto: Me conta uma piada curta.
+  espera: responde sem chamar tools
