@@ -94,6 +94,16 @@ cd /tmp && wget -O ai.tar.gz https://github.com/ttortiz/ai-home-automation/archi
 
 3. Configurações > Sistema > **Reiniciar** o Home Assistant.
 
+### Atualizações sem Terminal (HACS)
+
+Depois que o código estiver na `main`, dá para instalar e atualizar pelo HACS em vez do comando acima:
+
+1. Instale o [HACS](https://hacs.xyz/docs/use/) se ainda não tiver.
+2. HACS > ⋮ > **Repositórios personalizados** > `https://github.com/ttortiz/ai-home-automation`, tipo **Integração**.
+3. Procure "Orquestrador de IA" no HACS > **Baixar** > reinicie o HA.
+
+Quando houver código novo, a atualização aparece em Configurações > Atualizações: é só instalar e reiniciar.
+
 ## B7. Configurar a integração
 
 Configurações > Dispositivos e serviços > **Adicionar integração** > **Orquestrador de IA**:
