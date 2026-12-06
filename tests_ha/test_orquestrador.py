@@ -1,0 +1,99 @@
+"""Testes da integração do HA contra um orquestrador falso (aioclient_mock)."""
+
+from homeassistant import config_entries
+from homeassistant.components import conversation
+from homeassistant.core import Context
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.orquestrador.const import DOMAIN
+
+URL = "http://orq.local:8000"
+DATA = {"url": URL, "api_token": "tok", "external_user_id": "casa"}
+
+
+async def test_config_flow_ok(hass, aioclient_mock):
+    aioclient_mock.get(f"{URL}/health", json={"status": "ok"})
+    aioclient_mock.post(f"{URL}/v1/messages", json={"session_id": "s1", "text": "ok"})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], DATA)
+    assert result["type"] == "create_entry"
+    assert result["data"]["url"] == URL
+
+
+async def test_config_flow_bad_token(hass, aioclient_mock):
+    aioclient_mock.get(f"{URL}/health", json={"status": "ok"})
+    aioclient_mock.post(f"{URL}/v1/messages", status=401)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], DATA)
+    assert result["type"] == "form"
+    assert result["errors"] == {"base": "invalid_auth"}
+
+
+async def test_config_flow_unreachable(hass, aioclient_mock):
+    aioclient_mock.get(f"{URL}/health", status=500)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], DATA)
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def _setup(hass):
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "conversation", {})
+    entry = MockConfigEntry(domain=DOMAIN, data=DATA, title="Orquestrador de IA")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+def _agent_id(hass):
+    return next(s.entity_id for s in hass.states.async_all("conversation") if "orquestrador" in s.entity_id)
+
+
+async def test_conversation_forwards_and_keeps_session(hass, aioclient_mock):
+    await _setup(hass)
+    agent = _agent_id(hass)
+    aioclient_mock.post(f"{URL}/v1/messages", json={"session_id": "s1", "text": "Qual luz?"})
+
+    r1 = await conversation.async_converse(hass, "apague a luz", None, Context(), "pt-BR", agent_id=agent)
+    assert r1.response.speech["plain"]["speech"] == "Qual luz?"
+    assert r1.continue_conversation is True
+    sent = aioclient_mock.mock_calls[-1]
+    assert sent[2] == {"channel": "ha", "external_user_id": "casa", "text": "apague a luz"}
+    assert sent[3]["X-API-Key"] == "tok"
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{URL}/v1/messages", json={"session_id": "s1", "text": "Apaguei a luz da sala."})
+    r2 = await conversation.async_converse(hass, "a da sala", r1.conversation_id, Context(), "pt-BR", agent_id=agent)
+    assert r2.response.speech["plain"]["speech"] == "Apaguei a luz da sala."
+    assert r2.continue_conversation is False
+    assert aioclient_mock.mock_calls[-1][2]["session_id"] == "s1"
+
+
+async def test_conversation_speaks_error_when_down(hass, aioclient_mock):
+    await _setup(hass)
+    aioclient_mock.post(f"{URL}/v1/messages", status=500)
+    r = await conversation.async_converse(hass, "oi", None, Context(), "pt-BR", agent_id=_agent_id(hass))
+    assert "erro 500" in r.response.speech["plain"]["speech"]
+
+
+import pytest
+from custom_components.orquestrador.conversation import expects_reply
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Qual luz?", True),
+        ("Qual luz? ", True),
+        ("Qual luz? A da sala ou a do quarto.", True),
+        ("Quer que eu ligue o ar em 22 graus? 🙂", True),
+        ('Você disse "sala"?)', True),
+        ("Liguei o ar. Está 23 graus na sala.", False),
+        ("Pronto.", False),
+        ("Perguntei ao HA? Não, já fiz. Liguei a TV. Mais alguma coisa não.", False),
+    ],
+)
+def test_expects_reply(text, expected):
+    assert expects_reply(text) is expected
