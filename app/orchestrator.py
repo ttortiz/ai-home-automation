@@ -38,6 +38,10 @@ class Orchestrator:
         self.config = config
         self.max_rounds = max_rounds
         self.today = today
+        # Últimas tools vistas por domínio. Se um domínio cair no meio de uma
+        # conversa, o histórico ainda tem tool_use dele e a API exige que essas
+        # tools continuem declaradas; as chamadas então voltam com erro.
+        self._tool_cache: dict[str, list] = {}
 
     async def handle(self, msg: InboundMessage) -> Reply:
         async with self.db.sessionmaker() as db:
@@ -80,7 +84,9 @@ class Orchestrator:
                     f"O domínio '{provider.name}' está indisponível agora ({type(e).__name__}). "
                     "Se o pedido depender dele, diga isso claramente e não invente resultados."
                 )
+                tools.extend(self._tool_cache.get(provider.name, []))
                 continue
+            self._tool_cache[provider.name] = specs
             tools.extend(specs)
             owner.update({t.name: provider for t in specs})
             if provider.instructions:
@@ -143,7 +149,7 @@ class Orchestrator:
         provider = owner.get(call.name)
         start = time.monotonic()
         if provider is None:
-            result = ToolResult(text=f"Tool desconhecida: {call.name}", is_error=True)
+            result = ToolResult(text=f"Tool indisponível agora: {call.name}", is_error=True)
         else:
             try:
                 result = await provider.call(call.name, call.arguments, ctx)

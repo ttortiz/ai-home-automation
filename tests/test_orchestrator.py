@@ -176,3 +176,15 @@ async def test_missing_api_key_becomes_llm_error(monkeypatch, tmp_path):
     llm = AnthropicLLM(model="claude-opus-5-5")
     with pytest.raises(LLMError, match="Chave da API"):
         await llm.complete("sistema", [{"role": "user", "content": "oi"}], [])
+
+
+async def test_tools_stay_declared_when_domain_drops(db):
+    casa = FakeCasa()
+    llm = ScriptedLLM([tool_turn(), text_turn(), text_turn("A casa está fora do ar.")])
+    orch = Orchestrator(db, llm, lambda: [casa], CONFIG, max_rounds=4, today=lambda: date(2026, 12, 6))
+    first = await orch.handle(InboundMessage(channel="web", external_user_id="thiago", text="apaga a sala"))
+    casa.fail = True
+    await orch.handle(InboundMessage(channel="web", external_user_id="thiago", session_id=first.session_id, text="e agora?"))
+    # O histórico tem tool_use da casa, então as tools continuam declaradas.
+    assert [t.name for t in llm.seen[2]["tools"]] == ["casa__HassTurnOff"]
+    assert "indisponível" in llm.seen[2]["system"]
