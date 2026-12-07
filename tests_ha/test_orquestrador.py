@@ -110,3 +110,10 @@ async def test_reconfigure_changes_url(hass, aioclient_mock):
     assert result["type"] == "abort"
     assert result["reason"] == "reconfigure_successful"
     assert entry.data["url"] == new
+
+
+async def test_only_one_entry(hass, aioclient_mock):
+    await _setup(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] == "abort"
+    assert result["reason"] == "single_instance_allowed"
