@@ -11,6 +11,11 @@ from app.contracts import LLMResponse, ToolCall, ToolResult, ToolSpec
 log = logging.getLogger(__name__)
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+# Blocos de thinking ficam presos ao system prompt e às tools de quando foram
+# gerados. O nosso prompt muda (data, versão, domínio fora do ar), então, em vez
+# de recusar a conversa com 400, a API descarta os blocos antigos e segue.
+THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01"
+THINKING = {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}}
 # Blocos que não podem ser reenviados quando aparecem antes de um bloco `fallback`.
 _DROP_BEFORE_FALLBACK = {"thinking", "redacted_thinking", "tool_use"}
 
@@ -70,10 +75,12 @@ class AnthropicLLM:
             "messages": messages,
             "tools": [t.model_dump() for t in tools] + self.server_tools,
             "output_config": {"effort": self.effort},
+            "thinking": THINKING,
             "cache_control": {"type": "ephemeral"},
+            "betas": [THINKING_BINDING_BETA],
         }
         if self.use_fallbacks:
-            kwargs["betas"] = [FALLBACK_BETA]
+            kwargs["betas"].append(FALLBACK_BETA)
             kwargs["fallbacks"] = "default"
         try:
             if self._client is None:
@@ -102,6 +109,9 @@ class AnthropicLLM:
                 raise LLMError("Chave da API do Claude inválida ou ausente.") from e
             raise
 
+        dropped = getattr(resp, "input_transformations", None) or []
+        if dropped:
+            log.info("thinking_dropped", extra={"count": len(dropped), "model": resp.model})
         content = [b.model_dump(mode="json", exclude_none=True) for b in resp.content]
         text = "".join(b["text"] for b in content if b.get("type") == "text").strip()
         calls = [

@@ -278,7 +278,10 @@ async def test_server_tools_go_after_domain_tools_and_haiku_skips_fallbacks():
     spec = ToolSpec(name="casa__X", description="x", input_schema={"type": "object"})
     await llm.complete("s", [{"role": "user", "content": "oi"}], [spec])
     assert [t["name"] for t in client.kwargs["tools"]] == ["casa__X", "web_search"]
-    assert "fallbacks" not in client.kwargs and "betas" not in client.kwargs
+    assert "fallbacks" not in client.kwargs
+    # Conversas abertas sobrevivem a mudanças no system prompt (data, versão, deploy).
+    assert client.kwargs["betas"] == ["thinking-binding-controls-2026-08-01"]
+    assert client.kwargs["thinking"]["block_binding"] == {"prefix_mismatch_behavior": "drop_block"}
     assert client.kwargs["cache_control"] == {"type": "ephemeral"}
     assert AnthropicLLM(model="claude-sonnet-5-5").use_fallbacks is True
 
