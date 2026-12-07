@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 sha=$(git rev-parse --short HEAD)
-quando=$(git log -1 --format=%cd --date=format:'%d/%m/%Y %H:%M')
+quando=$(TZ=America/Sao_Paulo git log -1 --format=%cd --date=format-local:'%d/%m/%Y %H:%M')
 sujo=""
 git diff --quiet HEAD -- app config || sujo=" com alterações locais"
 export APP_VERSION="commit $sha, de $quando$sujo"
