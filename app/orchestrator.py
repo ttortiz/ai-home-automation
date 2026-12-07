@@ -17,6 +17,7 @@ from sqlalchemy import select
 from app.contracts import ActionLog, Context, InboundMessage, LLMClient, LLMResponse, Reply, ToolCall, ToolProvider, ToolResult
 from app.db import Action, ChatSession, Database, Message, resolve_user
 from app.llm.anthropic_client import LLMError
+from app.turns import CONTINUE_TEXT, is_cut_off, is_stop
 
 log = logging.getLogger(__name__)
 
@@ -76,12 +77,26 @@ class Orchestrator:
                 await db.flush()
             ctx = Context(user_id=user_id, session_id=chat.id, channel=msg.channel)
 
+            if is_stop(msg.text):
+                # Nada vai para o histórico: é como se a frase não tivesse sido dita.
+                await db.commit()
+                log.info("stop_command", extra={"session_id": chat.id})
+                return Reply(session_id=chat.id, text="", silencio=True)
+
             rows = await db.scalars(select(Message).where(Message.session_id == chat.id).order_by(Message.id))
             history: list[dict[str, Any]] = [{"role": m.role, "content": m.content} for m in rows]
             user_msg = {"role": "user", "content": [{"type": "text", "text": msg.text}]}
             history.append(user_msg)
             db.add(Message(session_id=chat.id, role="user", content=user_msg["content"]))
             await db.commit()
+
+            if is_cut_off(msg.text):
+                # Frase cortada: pede o resto sem gastar uma chamada ao LLM. O pedaço
+                # seguinte chega nesta mesma conversa e o LLM junta as partes.
+                db.add(Message(session_id=chat.id, role="assistant", content=[{"type": "text", "text": CONTINUE_TEXT}]))
+                await db.commit()
+                log.info("cut_off", extra={"session_id": chat.id})
+                return Reply(session_id=chat.id, text=CONTINUE_TEXT)
 
             actions: list[ActionLog] = []
             async with AsyncExitStack() as stack:

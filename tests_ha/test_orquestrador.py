@@ -97,3 +97,11 @@ from custom_components.orquestrador.conversation import expects_reply
 )
 def test_expects_reply(text, expected):
     assert expects_reply(text) is expected
+
+
+async def test_conversation_stays_silent_on_stop(hass, aioclient_mock):
+    await _setup(hass)
+    aioclient_mock.post(f"{URL}/v1/messages", json={"session_id": "s1", "text": "", "silencio": True})
+    r = await conversation.async_converse(hass, "pare", None, Context(), "pt-BR", agent_id=_agent_id(hass))
+    assert r.response.speech.get("plain", {}).get("speech", "") == ""
+    assert r.continue_conversation is False

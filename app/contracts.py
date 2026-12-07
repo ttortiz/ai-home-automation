@@ -30,6 +30,8 @@ class Reply(BaseModel):
     session_id: str
     text: str
     actions: list[ActionLog] = []
+    # O usuário pediu para parar: o canal não deve falar nada.
+    silencio: bool = False
 
 
 class ToolSpec(BaseModel):

@@ -294,3 +294,53 @@ async def test_version_goes_to_system_prompt(db):
     )
     await orch.handle(InboundMessage(channel="web", external_user_id="thiago", text="qual a sua versão?"))
     assert "commit abc1234, de 07/12/2026 18:10" in llm.seen[0]["system"]
+
+
+# --- Atalhos de voz: parar e frase cortada ---
+
+from app.turns import CONTINUE_TEXT, is_cut_off, is_stop  # noqa: E402
+
+
+@pytest.mark.parametrize("text", ["Pare.", "para", "Okay Nabu, pare!", "Chega", "cancela", "Pode parar.", "Esquece"])
+def test_stop_phrases(text):
+    assert is_stop(text)
+
+
+@pytest.mark.parametrize("text", ["para a música", "pare a TV da sala", "apaga tudo", "parar o aspirador"])
+def test_not_stop(text):
+    assert not is_stop(text)
+
+
+@pytest.mark.parametrize("text", ["Liga a luz do", "quero saber se", "acende a luz da sala e", "me lembra de", "liga o"])
+def test_cut_off(text):
+    assert is_cut_off(text)
+
+
+@pytest.mark.parametrize("text", ["apaga tudo", "Que horas são?", "a da sala", "sala", "a", "liga a luz da sala", "o que é isso"])
+def test_not_cut_off(text):
+    assert not is_cut_off(text)
+
+
+async def test_stop_returns_silence_without_llm(db):
+    llm = ScriptedLLM([])
+    reply = await make(db, llm, FakeCasa()).handle(InboundMessage(channel="web", external_user_id="thiago", text="Pare."))
+    assert reply.silencio is True and reply.text == ""
+    assert llm.seen == []
+    async with db.sessionmaker() as s:
+        assert await s.scalar(select(func.count()).select_from(Message)) == 0
+
+
+async def test_cut_off_asks_to_continue_then_joins(db):
+    casa = FakeCasa()
+    llm = ScriptedLLM([tool_turn(), text_turn("Apaguei a luz da sala.")])
+    orch = make(db, llm, casa)
+    first = await orch.handle(InboundMessage(channel="web", external_user_id="thiago", text="apaga a luz da"))
+    assert first.text == CONTINUE_TEXT and llm.seen == []
+
+    second = await orch.handle(
+        InboundMessage(channel="web", external_user_id="thiago", session_id=first.session_id, text="sala")
+    )
+    assert second.text == "Apaguei a luz da sala."
+    # O LLM recebe os dois pedaços e o "Pode continuar?" entre eles.
+    texts = [m["content"][0]["text"] for m in llm.seen[0]["messages"]]
+    assert texts == ["apaga a luz da", CONTINUE_TEXT, "sala"]

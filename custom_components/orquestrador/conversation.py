@@ -82,7 +82,8 @@ class OrquestradorAgent(conversation.ConversationEntity, conversation.AbstractCo
                 data[CONF_URL], data[CONF_API_TOKEN], data[CONF_USER_ID],
                 user_input.text, self._sessions.get(conv_id),
             )
-            text = reply.get("text") or "Pronto."
+            silent = bool(reply.get("silencio"))
+            text = "" if silent else (reply.get("text") or "Pronto.")
             if sid := reply.get("session_id"):
                 self._sessions[conv_id] = sid
         except OrquestradorError as err:
@@ -90,10 +91,12 @@ class OrquestradorAgent(conversation.ConversationEntity, conversation.AbstractCo
             text = str(err)
 
         chat_log.async_add_assistant_content_without_tools(
-            conversation.AssistantContent(agent_id=user_input.agent_id, content=text)
+            conversation.AssistantContent(agent_id=user_input.agent_id, content=text or None)
         )
         response = intent.IntentResponse(language=user_input.language)
-        response.async_set_speech(text)
+        if text:
+            # Sem fala (comando de parar), o pipeline não gera áudio e o satélite fica quieto.
+            response.async_set_speech(text)
         return conversation.ConversationResult(
             response=response,
             conversation_id=conv_id,
