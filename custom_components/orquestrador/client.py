@@ -53,6 +53,7 @@ async def stream_message(
     text: str,
     session_id: str | None = None,
     falante: str | None = None,
+    voz_clip: str | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """Como send_message, mas devolve os eventos do orquestrador à medida que chegam:
     {"tipo": "fala", "texto": ...} para falas intermediárias e {"tipo": "fim", ...} no final."""
@@ -61,6 +62,8 @@ async def stream_message(
         payload["session_id"] = session_id
     if falante:
         payload["falante"] = falante
+    if voz_clip:
+        payload["voz_clip"] = voz_clip
     try:
         async with session.post(
             url.rstrip("/") + "/v1/messages/stream",

@@ -80,7 +80,7 @@ async def _falar_e_conversar(hass, entity, cloud):
 
 async def test_identifica_e_manda_o_nome_ao_orquestrador(hass, aioclient_mock):
     _, entity = await _setup(hass, {"identificar_falante": True, "voz_url": VOZ, "stt_base": "stt.home_assistant_cloud"})
-    aioclient_mock.post(f"{VOZ}/v1/identificar", json={"falante": "thiago", "nome": "Thiago", "score": 0.7})
+    aioclient_mock.post(f"{VOZ}/v1/identificar", json={"falante": "thiago", "nome": "Thiago", "score": 0.7, "clip": "abc123"})
     aioclient_mock.post(f"{URL}/v1/messages/stream", text=_nd({"tipo": "fim", "session_id": "s1", "text": "Pronto, Thiago."}))
 
     r = await _falar_e_conversar(hass, entity, FakeCloud())
@@ -88,7 +88,7 @@ async def test_identifica_e_manda_o_nome_ao_orquestrador(hass, aioclient_mock):
     voz_call, orq_call = aioclient_mock.mock_calls
     assert len(voz_call[2]) == 48000  # o áudio inteiro foi para o serviço de voz
     assert voz_call[3]["X-API-Key"] == "tok"
-    assert orq_call[2] == {"channel": "ha", "external_user_id": "casa", "text": "apague a luz", "falante": "Thiago"}
+    assert orq_call[2] == {"channel": "ha", "external_user_id": "casa", "text": "apague a luz", "falante": "Thiago", "voz_clip": "abc123"}
 
 
 async def test_desligado_so_repassa_o_audio(hass, aioclient_mock):
@@ -129,3 +129,16 @@ async def test_opcoes(hass):
 def test_url_padrao():
     assert url_padrao("http://192.168.0.10:8000") == "http://192.168.0.10:8100"
     assert url_padrao("http://[2804:14d::100b]:8000/") == "http://[2804:14d::100b]:8100"
+
+
+async def test_cadastro_de_voz_mantem_o_microfone_aberto(hass, aioclient_mock):
+    _, entity = await _setup(hass, {"identificar_falante": True, "voz_url": VOZ})
+    aioclient_mock.post(f"{VOZ}/v1/identificar", json={"falante": None, "nome": None, "clip": "c9"})
+    aioclient_mock.post(
+        f"{URL}/v1/messages/stream",
+        text=_nd({"tipo": "fim", "session_id": "s1", "text": "Ótimo. Frase 2 de 8. Repita: O cachorro latiu.", "continuar": True}),
+    )
+    r = await _falar_e_conversar(hass, entity, FakeCloud())
+    assert r.continue_conversation is True
+    assert aioclient_mock.mock_calls[-1][2]["voz_clip"] == "c9"
+    assert "falante" not in aioclient_mock.mock_calls[-1][2]

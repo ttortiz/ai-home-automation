@@ -9,7 +9,7 @@ Pedido do Thiago: o assistente saber se quem fala é ele ou a Leila, como algo s
 1. **Transcrição continua a do HA (Cloud).** A integração ganhou uma entidade de fala para texto que repassa o áudio à transcrição escolhida e manda uma cópia ao serviço de voz. O tempo de resposta fica o mesmo: a identificação começa quando a fala termina, em paralelo com o fim da transcrição, e o agente de conversa espera no máximo 1,5 s por ela.
 2. **Serviço `voz` local, no mesmo repositório e em container próprio**, com o ECAPA do SpeechBrain (CPU). Fica fora da imagem do orquestrador para não carregar o PyTorch nela, e sobe só com `COMPOSE_PROFILES=voz`.
 3. **O nome vai no campo `falante`**, não na identidade. O usuário continua `Casa (voz)` e a conversa não se quebra quando a outra pessoa responde; o orquestrador põe `[Falando: Nome]` antes do texto.
-4. **Cadastro com as falas do próprio BOX:** as últimas 30 ficam guardadas e cada um marca as suas numa página. Mesmo microfone e mesma sala do uso real.
+4. **Cadastro conversando com o assistente**, pedido pelo Thiago: "quero cadastrar uma nova pessoa", ele pergunta o nome e pede 8 frases, uma a uma. O LLM só começa o cadastro (tool `voz__cadastrar_voz`); o roteiro das frases é do orquestrador, sem LLM, e a gravação de cada resposta chega pelo `voz_clip`. O campo `continuar` da resposta faz o BOX voltar a ouvir sem a palavra de ativação. A página do serviço `voz` continua como alternativa para marcar falas do dia a dia. Em ambos os casos são gravações do próprio BOX: mesmo microfone e mesma sala do uso real.
 5. **Não é autenticação.** Serve para personalizar; ações sensíveis continuam pedindo confirmação. Ver [guia](guia-identificar-falante.md).
 
 ## 2026-12-07: Aviso de pesquisa e busca obrigatória

@@ -31,8 +31,8 @@ def url_padrao(orquestrador_url: str) -> str:
 
 async def identificar(
     session: aiohttp.ClientSession, url: str, api_token: str, audio: bytes, sample_rate: int
-) -> str | None:
-    """Nome de quem falou, ou None se não reconheceu ou se o serviço falhou.
+) -> dict:
+    """{"nome": quem falou ou None, "clip": id da gravação no serviço ou None}.
     Nunca levanta: a voz tem que funcionar mesmo com o serviço fora do ar."""
     try:
         async with session.post(
@@ -44,32 +44,33 @@ async def identificar(
         ) as resp:
             if resp.status >= 400:
                 _LOGGER.warning("Serviço de voz respondeu com erro %s", resp.status)
-                return None
+                return {}
             data = await resp.json()
     except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
         _LOGGER.warning("Serviço de voz indisponível: %s", err)
-        return None
+        return {}
     _LOGGER.debug("Identificação de voz: %s", data)
-    return data.get("nome")
+    return {"nome": data.get("nome"), "clip": data.get("clip")}
 
 
 class Falantes:
     def __init__(self) -> None:
-        self._tarefa: asyncio.Future[str | None] | None = None
+        self._tarefa: asyncio.Future[dict] | None = None
         self._quando = 0.0
 
-    def iniciar(self, tarefa: "asyncio.Future[str | None]") -> None:
+    def iniciar(self, tarefa: "asyncio.Future[dict]") -> None:
         self._tarefa, self._quando = tarefa, time.monotonic()
 
-    async def obter(self, espera_s: float) -> str | None:
-        """Consome a identificação mais recente, esperando no máximo `espera_s`."""
+    async def obter(self, espera_s: float) -> dict:
+        """Consome a identificação mais recente, esperando no máximo `espera_s`.
+        Devolve {} se não houver (texto digitado, serviço lento ou fora do ar)."""
         tarefa, self._tarefa = self._tarefa, None
         if tarefa is None or time.monotonic() - self._quando > _VALIDADE_S:
-            return None
+            return {}
         try:
-            return await asyncio.wait_for(asyncio.shield(tarefa), espera_s)
+            return await asyncio.wait_for(asyncio.shield(tarefa), espera_s) or {}
         except asyncio.TimeoutError:
             _LOGGER.debug("Identificação de voz não terminou a tempo")
-            return None
+            return {}
         except Exception:  # noqa: BLE001 - nunca derruba a conversa
-            return None
+            return {}

@@ -79,16 +79,16 @@ class OrquestradorAgent(conversation.ConversationEntity, conversation.AbstractCo
     ) -> conversation.ConversationResult:
         data = self.entry.data
         conv_id = chat_log.conversation_id
-        final: dict = {"text": ""}
-        # Quem falou, se a fala veio pela entidade com identificação de voz ligada.
-        falante = await self.entry.runtime_data.obter(VOZ_ESPERA_S)
+        final: dict = {"text": "", "continuar": False}
+        # Quem falou e o id da gravação, se a fala veio pela entidade com identificação ligada.
+        voz = await self.entry.runtime_data.obter(VOZ_ESPERA_S)
 
         async def deltas():
             try:
                 async for event in stream_message(
                     async_get_clientsession(self.hass),
                     data[CONF_URL], data[CONF_API_TOKEN], data[CONF_USER_ID],
-                    user_input.text, self._sessions.get(conv_id), falante,
+                    user_input.text, self._sessions.get(conv_id), voz.get("nome"), voz.get("clip"),
                 ):
                     if event.get("tipo") == "fala" and event.get("texto"):
                         # Fala intermediária (ex.: "Estou pesquisando..."): vira uma
@@ -100,6 +100,7 @@ class OrquestradorAgent(conversation.ConversationEntity, conversation.AbstractCo
                             self._sessions[conv_id] = sid
                         silent = bool(event.get("silencio"))
                         final["text"] = "" if silent else (event.get("text") or "Pronto.")
+                        final["continuar"] = bool(event.get("continuar"))
             except OrquestradorError as err:
                 _LOGGER.warning("Falha no orquestrador: %s", err)
                 final["text"] = str(err)
@@ -119,5 +120,6 @@ class OrquestradorAgent(conversation.ConversationEntity, conversation.AbstractCo
             response=response,
             conversation_id=conv_id,
             # Se a resposta for uma pergunta, o satélite volta a ouvir sem wake word.
-            continue_conversation=expects_reply(text),
+            # O orquestrador também pode pedir isso (cadastro de voz, frase a frase).
+            continue_conversation=bool(text) and (final["continuar"] or expects_reply(text)),
         )
