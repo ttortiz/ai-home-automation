@@ -1,5 +1,6 @@
 """Configuração vinda do ambiente (.env) e do arquivo YAML do assistente."""
 
+import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -31,7 +32,7 @@ class Settings(BaseSettings):
     assistant_config: Path = Path("config/assistente.yaml")
     max_tool_rounds: int = 8
     log_level: str = "INFO"
-    timezone: str = "America/Sao_Paulo"
+    timezone: str = "UTC"
 
     @property
     def ha_mcp_url(self) -> str:
@@ -44,5 +45,9 @@ def get_settings() -> Settings:
 
 
 def load_assistant_config(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        example = path.with_name(path.stem + ".example" + path.suffix)
+        logging.getLogger(__name__).warning("assistant_config_missing", extra={"path": str(path), "using": str(example)})
+        path = example
     with path.open(encoding="utf-8") as f:
         return yaml.safe_load(f) or {}

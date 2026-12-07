@@ -101,7 +101,7 @@ def test_expects_reply(text, expected):
 
 async def test_reconfigure_changes_url(hass, aioclient_mock):
     entry = await _setup(hass)
-    new = "http://mac.local:8000"
+    new = "http://orq-novo.local:8000"
     aioclient_mock.get(f"{new}/health", json={"status": "ok"})
     aioclient_mock.post(f"{new}/v1/messages", json={"session_id": "s1", "text": "ok"})
     result = await entry.start_reconfigure_flow(hass)

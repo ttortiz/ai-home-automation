@@ -29,7 +29,7 @@ def test_health_reports_degraded_without_ha(client):
 
 
 def test_messages_requires_token(client):
-    r = client.post("/v1/messages", json={"channel": "web", "external_user_id": "thiago", "text": "oi"})
+    r = client.post("/v1/messages", json={"channel": "web", "external_user_id": "ana", "text": "oi"})
     assert r.status_code == 401
 
 

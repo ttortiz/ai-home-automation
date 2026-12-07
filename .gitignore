@@ -19,3 +19,6 @@ build/
 .idea/
 .vscode/
 *.log
+
+# Configuração real do assistente (pessoas, instruções da casa)
+config/assistente.yaml

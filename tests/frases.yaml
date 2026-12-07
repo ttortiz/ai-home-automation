@@ -26,7 +26,7 @@
 - texto: Liga o ar-condicionado.
   espera: se não houver entidade exposta, diz que não tem acesso
 - texto: Que dia é hoje?
-  espera: responde a data certa no fuso de São Paulo
+  espera: responde a data certa no fuso configurado (TIMEZONE)
 - texto: Repete o que você fez agora há pouco.
   espera: usa o histórico da sessão
 - texto: Me conta uma piada curta.

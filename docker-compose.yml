@@ -1,14 +1,12 @@
-# O app usa a rede do host porque a VM do Home Assistant hoje só tem IPv6,
-# que a rede padrão dos containers não alcança. Com um IPv4 fixo na VM,
-# dá para voltar à rede padrão (ver docs/decisoes.md).
 services:
   app:
     build: .
-    network_mode: host
     env_file: .env
+    ports:
+      - "8000:8000"
     environment:
-      TZ: America/Sao_Paulo
-      DATABASE_URL: postgresql+asyncpg://nucleo:${POSTGRES_PASSWORD:-nucleo}@127.0.0.1:5432/nucleo
+      TZ: ${TIMEZONE:-UTC}
+      DATABASE_URL: postgresql+asyncpg://nucleo:${POSTGRES_PASSWORD:-nucleo}@db:5432/nucleo
     depends_on:
       db:
         condition: service_healthy

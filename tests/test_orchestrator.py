@@ -13,7 +13,7 @@ from app.orchestrator import Orchestrator, UnknownIdentity
 
 CONFIG = {
     "system": "Você é o assistente da casa.",
-    "usuarios": [{"name": "Thiago", "identities": [{"channel": "web", "external_id": "thiago"}]}],
+    "usuarios": [{"name": "Ana", "identities": [{"channel": "web", "external_id": "ana"}]}],
     "precos_usd_por_milhao": {"fake": {"input": 4.0, "output": 20.0}},
 }
 
@@ -99,7 +99,7 @@ def make(db, llm, casa):
 async def test_tool_flow_logs_action_and_keeps_history(db):
     casa = FakeCasa()
     llm = ScriptedLLM([tool_turn(), text_turn()])
-    reply = await make(db, llm, casa).handle(InboundMessage(channel="web", external_user_id="thiago", text="apaga a luz da sala"))
+    reply = await make(db, llm, casa).handle(InboundMessage(channel="web", external_user_id="ana", text="apaga a luz da sala"))
 
     assert reply.text == "Apaguei a luz da sala."
     assert casa.calls == [("casa__HassTurnOff", {"area": "sala"})]
@@ -120,8 +120,8 @@ async def test_tool_flow_logs_action_and_keeps_history(db):
 async def test_session_continues_with_history(db):
     llm = ScriptedLLM([text_turn("Oi!"), text_turn("Tudo certo.")])
     orch = make(db, llm, FakeCasa())
-    first = await orch.handle(InboundMessage(channel="web", external_user_id="thiago", text="oi"))
-    await orch.handle(InboundMessage(channel="web", external_user_id="thiago", session_id=first.session_id, text="e aí?"))
+    first = await orch.handle(InboundMessage(channel="web", external_user_id="ana", text="oi"))
+    await orch.handle(InboundMessage(channel="web", external_user_id="ana", session_id=first.session_id, text="e aí?"))
     assert len(llm.seen[1]["messages"]) == 3
 
 
@@ -135,7 +135,7 @@ async def test_unknown_identity_is_refused(db):
 async def test_home_down_is_reported_to_model(db):
     llm = ScriptedLLM([text_turn("Não consegui falar com a casa agora.")])
     reply = await make(db, llm, FakeCasa(fail=True)).handle(
-        InboundMessage(channel="web", external_user_id="thiago", text="apaga a luz")
+        InboundMessage(channel="web", external_user_id="ana", text="apaga a luz")
     )
     assert llm.seen[0]["tools"] == []
     assert "indisponível" in llm.seen[0]["system"]
@@ -144,13 +144,13 @@ async def test_home_down_is_reported_to_model(db):
 
 async def test_llm_error_returns_friendly_text(db):
     llm = ScriptedLLM([LLMError("Chave da API do Claude inválida ou ausente.")])
-    reply = await make(db, llm, FakeCasa()).handle(InboundMessage(channel="web", external_user_id="thiago", text="oi"))
+    reply = await make(db, llm, FakeCasa()).handle(InboundMessage(channel="web", external_user_id="ana", text="oi"))
     assert "Chave da API" in reply.text
 
 
 async def test_round_limit(db):
     llm = ScriptedLLM([tool_turn(f"t{i}") for i in range(4)])
-    reply = await make(db, llm, FakeCasa()).handle(InboundMessage(channel="web", external_user_id="thiago", text="loop"))
+    reply = await make(db, llm, FakeCasa()).handle(InboundMessage(channel="web", external_user_id="ana", text="loop"))
     assert "passos demais" in reply.text
     assert len(reply.actions) == 4
 
@@ -182,9 +182,9 @@ async def test_tools_stay_declared_when_domain_drops(db):
     casa = FakeCasa()
     llm = ScriptedLLM([tool_turn(), text_turn(), text_turn("A casa está fora do ar.")])
     orch = Orchestrator(db, llm, lambda: [casa], CONFIG, max_rounds=4, today=lambda: date(2026, 12, 6))
-    first = await orch.handle(InboundMessage(channel="web", external_user_id="thiago", text="apaga a sala"))
+    first = await orch.handle(InboundMessage(channel="web", external_user_id="ana", text="apaga a sala"))
     casa.fail = True
-    await orch.handle(InboundMessage(channel="web", external_user_id="thiago", session_id=first.session_id, text="e agora?"))
+    await orch.handle(InboundMessage(channel="web", external_user_id="ana", session_id=first.session_id, text="e agora?"))
     # O histórico tem tool_use da casa, então as tools continuam declaradas.
     assert [t.name for t in llm.seen[2]["tools"]] == ["casa__HassTurnOff"]
     assert "indisponível" in llm.seen[2]["system"]

@@ -4,7 +4,7 @@ Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [
 
 ## 2026-12-05: Primeira versão do orquestrador
 
-Claude (Anthropic) como provedor de LLM, escolhido pelo Thiago. As demais decisões desta versão, tomadas sem revisão e reversíveis, estão em [revisar.md](revisar.md).
+Claude (Anthropic) como provedor de LLM. As demais decisões desta versão, tomadas sem revisão e reversíveis, estão em [revisar.md](revisar.md).
 
 ## 2026-11-30: Agente de voz no Home Assistant antes do orquestrador
 
@@ -15,8 +15,8 @@ Primeiro um agente de IA respondendo por voz, montado só com configuração do 
 1. **Um único orquestrador com tools por domínio.** Sem agentes separados na v1. O domínio casa é o conjunto de tools do MCP do HA. Agentes Pessoal e Compras saem do roadmap até haver motivo concreto.
 2. **Fase 1 em paralelo com a Fase 2.** O inventário Zigbee não bloqueia o orquestrador; basta um recorte de 3 a 5 entidades de teste.
 3. **Modo "IA fora do ar".** O Assist local do HA é o plano B para comandos básicos.
-4. **OrbStack em vez de Docker Desktop**, por causa dos 16 GB de RAM divididos com a VM do HA.
-5. **Recuperação após queda de energia.** Login automático do macOS (FileVault desligado), religamento automático e auto-start da VM.
+4. **Runtime de containers leve** no servidor, porque a RAM é dividida com a VM do HA.
+5. **Recuperação após queda de energia.** O servidor religa sozinho e sobe a VM do HA e os containers sem intervenção.
 6. **Escopo pelas entidades expostas ao Assist.** É o controle de acesso da IA na v1. Fechaduras, alarme e portão ficam fora.
 7. **Log de cada ação executada desde o início** (tabela `actions`).
 8. **Identidade de usuário e canal nos contratos desde cedo** (tabelas `users` e `identities`). Nenhum canal aberto, como WhatsApp, sem isso.

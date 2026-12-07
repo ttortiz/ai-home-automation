@@ -6,7 +6,7 @@ A ordem foi pensada para ter voz funcionando cedo: primeiro o BOX responde com o
 
 ## Antes de começar
 
-- Mac com **Chrome ou Edge** (o Safari não tem Web Serial).
+- Computador com **Chrome ou Edge** (o Safari não tem Web Serial).
 - Cabo **USB-C com dados**, ligado **direto no BOX**, não na base azul (dock).
 - Senha do Wi-Fi **2,4 GHz**. O BOX não conecta em 5 GHz.
 - Fala para texto e texto para fala definidos (B1).
@@ -33,11 +33,11 @@ Teste pelo ícone do Assist (canto superior direito): "acenda a luz da sala".
 
 ## B3. Gravar o firmware no BOX-3B
 
-1. No Mac, abra no Chrome: https://www.home-assistant.io/voice_control/s3_box_voice_assistant/
+1. No computador, abra no Chrome: https://www.home-assistant.io/voice_control/s3_box_voice_assistant/
 2. Clique em **Connect** **antes** de ligar o cabo. Ligue o BOX pelo USB-C e escolha a porta nova que aparecer (algo como `cu.usbmodem…`).
 3. **Install Voice Assistant** > **Install**. Espere terminar (uns 2 minutos) e clique **Next**.
 4. Escolha a rede 2,4 GHz, digite a senha e **Connect**.
-5. Clique **Add to Home Assistant**. Se o link abrir `homeassistant.local:8123` e não carregar, troque por `http://192.168.0.28` (mantendo o resto do endereço).
+5. Clique **Add to Home Assistant**. Se o link abrir `homeassistant.local:8123` e não carregar, troque pelo IP do HA (mantendo o resto do endereço).
 
 Se a porta não aparecer: segure o botão **Boot** (lado esquerdo, em cima), toque no **Reset** (lado esquerdo, embaixo), solte o Boot e clique Connect de novo.
 
@@ -52,23 +52,19 @@ Se a porta não aparecer: segure o botão **Boot** (lado esquerdo, em cima), toq
 
 Pronto quando: o BOX acende a luz e responde em português. Daqui em diante é só trocar o cérebro.
 
-## B5. Atualizar o orquestrador no Mac mini
+## B5. Atualizar o orquestrador no servidor
 
-O orquestrador precisa conhecer o "usuário" da voz (`Casa (voz)`, canal `ha`, já em `config/assistente.yaml`).
+O orquestrador precisa conhecer o "usuário" da voz: em `config/assistente.yaml`, uma pessoa com a identidade canal `ha`, `external_id: casa` (já está no exemplo).
+
+Na pasta do repositório, no servidor:
 
 ```
-cd "/Users/homeassistant/Projetos/Home Automation/ai-home-automation"
-git fetch origin
-git checkout claude/project-thread-e517yw   # depois do merge, use main
+git pull
 docker compose up -d --build
 curl http://localhost:8000/health
 ```
 
-Descubra o IP do Mac mini na rede (o HA vai usar esse endereço):
-
-```
-ipconfig getifaddr en0   # Wi-Fi; se estiver no cabo, en1
-```
+Anote o IP do servidor na rede local (o HA vai usar esse endereço) e deixe-o fixo, por reserva no roteador ou na configuração de rede do próprio servidor.
 
 Teste do ponto de vista da voz (troque o token):
 
@@ -82,25 +78,10 @@ Se a resposta disser que a casa está indisponível, falta o `HA_TOKEN` ou o MCP
 
 ## B6. Instalar a integração "Orquestrador de IA" no HA
 
-1. No HA: Configurações > Add-ons > Loja > instale **Terminal & SSH** (ou "Advanced SSH & Web Terminal"), inicie e abra a interface web.
-2. Cole:
+Pelo HACS (no HA 2026.11 ou mais novo, ele já vem embutido como **Marketplace**, em Configurações):
 
-```
-cd /tmp && wget -O ai.tar.gz https://github.com/ttortiz/ai-home-automation/archive/refs/heads/claude/project-thread-e517yw.tar.gz \
-  && tar xzf ai.tar.gz && mkdir -p /config/custom_components \
-  && cp -r ai-home-automation-*/custom_components/orquestrador /config/custom_components/ \
-  && ls /config/custom_components/orquestrador
-```
-
-3. Configurações > Sistema > **Reiniciar** o Home Assistant.
-
-### Atualizações sem Terminal (HACS)
-
-Depois que o código estiver na `main`, dá para instalar e atualizar pelo HACS em vez do comando acima:
-
-1. Instale o [HACS](https://hacs.xyz/docs/use/) se ainda não tiver.
-2. HACS > ⋮ > **Repositórios personalizados** > `https://github.com/ttortiz/ai-home-automation`, tipo **Integração**.
-3. Procure "Orquestrador de IA" no HACS > **Baixar** > reinicie o HA.
+1. ⋮ > **Repositórios personalizados** > `https://github.com/ttortiz/ai-home-automation`, tipo **Integração**.
+2. Procure "Orquestrador de IA" > **Baixar** > reinicie o HA.
 
 Quando houver código novo, a atualização aparece em Configurações > Atualizações: é só instalar e reiniciar.
 
@@ -108,11 +89,11 @@ Quando houver código novo, a atualização aparece em Configurações > Atualiz
 
 Configurações > Dispositivos e serviços > **Adicionar integração** > **Orquestrador de IA**:
 
-- **Endereço:** `http://IP_DO_MAC:8000` (o IP do B5).
+- **Endereço:** `http://IP_DO_SERVIDOR:8000` (o IP do B5).
 - **API_TOKEN:** o mesmo do `.env`.
 - **Identidade:** `casa`.
 
-A integração testa o `/health` e manda uma frase curta para validar token e identidade. Se der "Não consegui abrir /health", o HA não está alcançando o Mac: confira o IP e se o firewall do macOS bloqueia a porta 8000.
+A integração testa o `/health` e manda uma frase curta para validar token e identidade. Se der "Não consegui abrir /health", o HA não está alcançando o servidor: confira o IP e se o firewall dele bloqueia a porta 8000.
 
 ## B8. Assistente "Casa IA" com o orquestrador
 
@@ -127,6 +108,6 @@ Teste: "Okay Nabu, apague as luzes e me diga se vai chover amanhã". Se o orques
 ## Problemas comuns
 
 - **O BOX não ouve a wake word:** confira se está em "On device" e se o assistente escolhido tem idioma definido. Reinicie o BOX pelo botão Reset.
-- **Responde "Não consegui falar com o orquestrador":** o container parou ou o IP do Mac mudou. Reserve o IP do Mac no roteador.
+- **Responde "Não consegui falar com o orquestrador":** o container parou ou o IP do servidor mudou. Deixe o IP do servidor fixo.
 - **Demora:** primeiro teste o mesmo pedido na página `http://localhost:8000`. Se lá também demora, é o Claude; se não, é a fala (Whisper na VM costuma ser o gargalo).
 - Guia oficial de problemas: https://www.home-assistant.io/voice_control/troubleshooting_the_s3_box/

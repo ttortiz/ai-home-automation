@@ -2,7 +2,7 @@
 
 Orquestrador de IA para a casa e, depois, outras áreas do dia a dia.
 
-O Home Assistant é a fonte da verdade da casa e roda numa VM UTM no Mac mini. Este serviço recebe pedidos em linguagem natural, usa o Claude para decidir o que fazer e age na casa pelas tools que o MCP Server oficial do Home Assistant expõe, descobertas a cada pedido.
+O Home Assistant é a fonte da verdade da casa e roda na rede local, em VM ou máquina própria. Este serviço recebe pedidos em linguagem natural, usa o Claude para decidir o que fazer e age na casa pelas tools que o MCP Server oficial do Home Assistant expõe, descobertas a cada pedido.
 
 ## Estado
 
@@ -10,12 +10,13 @@ O Home Assistant é a fonte da verdade da casa e roda numa VM UTM no Mac mini. E
 - **Satélite de voz ESP32-S3-BOX-3B:** ver [guia do BOX-3](docs/guia-box3.md). A integração `custom_components/orquestrador` faz do orquestrador o agente de conversa do Assist.
 - **Orquestrador (este código):** API, página de teste, Postgres, log de ações e domínio casa via MCP. Falta a chave do Claude e o token do HA para o primeiro fluxo real. Ver [o que revisar](docs/revisar.md).
 
-## Como rodar no Mac mini
+## Como rodar
 
-Pré-requisitos: OrbStack e git.
+Em qualquer servidor da rede local com Docker Compose e git.
 
 ```
-cp .env.example .env        # preencha ANTHROPIC_API_KEY, HA_TOKEN e API_TOKEN
+cp .env.example .env                                    # preencha ANTHROPIC_API_KEY, HA_URL, HA_TOKEN e API_TOKEN
+cp config/assistente.example.yaml config/assistente.yaml  # pessoas e instruções da casa (fora do Git)
 docker compose up -d --build
 curl http://localhost:8000/health
 ```
@@ -46,10 +47,10 @@ app/
   channels/web/         página de teste
 custom_components/
   orquestrador/         integração do HA: agente de conversa que repassa ao orquestrador
-config/assistente.yaml  instruções, usuários e preços
+config/assistente.example.yaml  exemplo de instruções, usuários e preços (o real fica fora do Git)
 docs/                   visão, decisões, guia de voz, o que revisar
 ```
 
 ## Segredos
 
-Nada de token, chave de API ou senha no Git. Configuração local fica em `.env`, que está no `.gitignore`.
+Nada de token, chave de API, senha ou dado pessoal no Git. Configuração local fica em `.env` e `config/assistente.yaml`, ambos no `.gitignore`.

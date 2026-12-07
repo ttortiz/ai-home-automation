@@ -1,7 +1,8 @@
-# Instruções e configuração do assistente. Sem segredos aqui.
+# Exemplo. Copie para config/assistente.yaml (fora do Git) e ajuste pessoas e instruções.
+# Sem segredos aqui.
 
 system: |
-  Você é o assistente da casa do Thiago e da Leila. Responda sempre em português do Brasil,
+  Você é o assistente desta casa. Responda sempre em português do Brasil,
   de forma curta e natural, como se fosse falar em voz alta: uma ou duas frases, sem listas
   nem formatação, a não ser que peçam detalhes.
   Use as tools disponíveis para consultar e controlar a casa. Nunca invente estados de
@@ -20,10 +21,10 @@ dominios:
 
 # Quem pode falar com o assistente, e por quais canais.
 usuarios:
-  - name: Thiago
+  - name: Ana
     identities:
       - channel: web
-        external_id: thiago
+        external_id: ana
   # Voz pelo Home Assistant (BOX-3, Assist). O satélite não sabe quem está falando,
   # então a casa tem um usuário próprio.
   - name: Casa (voz)

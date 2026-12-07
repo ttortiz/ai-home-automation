@@ -10,7 +10,7 @@ class InboundMessage(BaseModel):
     """O que todo canal entrega ao núcleo."""
 
     channel: str = Field(examples=["web"])
-    external_user_id: str = Field(examples=["thiago"])
+    external_user_id: str = Field(examples=["ana"])
     session_id: str | None = None
     text: str = Field(min_length=1, max_length=4000)
 

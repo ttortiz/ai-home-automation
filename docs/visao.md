@@ -172,13 +172,11 @@ específico.
 
 ## 8. Arquitetura física inicial
 
--   **Mac mini Apple Silicon, 16 GB RAM, SSD 256 GB:** servidor
-    doméstico inicial.
--   **Home Assistant OS:** VM no UTM, responsável pela casa e
-    automações.
--   **Serviços do ecossistema:** inicialmente poderão executar no macOS
-    em containers Docker/Compose --- orquestrador, API, agentes,
-    persistência e adaptadores.
+-   **Servidor doméstico:** qualquer máquina com Docker na rede local.
+-   **Home Assistant OS:** em VM ou máquina própria, responsável pela
+    casa e automações.
+-   **Serviços do ecossistema:** containers Docker/Compose no servidor
+    --- orquestrador, API, agentes, persistência e adaptadores.
 -   Agentes não precisam de containers separados no início.
 -   Modelos de IA inicialmente consumidos via API.
 -   Rede local como caminho principal de comunicação.
@@ -252,14 +250,13 @@ justificado.
 
 ### Concluído
 
--   Mac mini preparado como servidor inicial.
--   Home Assistant OS instalado em VM UTM e acessível localmente.
+-   Servidor doméstico preparado.
+-   Home Assistant OS instalado em VM e acessível localmente.
 -   Backups automáticos configurados.
 -   Backup inicial externo e kit/chave de emergência guardados.
--   Mac configurado para evitar repouso automático.
--   UTM adicionado aos itens de inicialização.
--   Atalho para iniciar a VM testado manualmente.
--   Sonoff Zigbee 3.0 Dongle Plus V2 conectado ao UTM.
+-   Servidor configurado para evitar repouso automático.
+-   VM do HA iniciando com o servidor.
+-   Coordenador Zigbee USB repassado à VM.
 -   ZHA configurado e funcionando.
 -   Pareamento Zigbee de teste realizado.
 
@@ -270,7 +267,7 @@ justificado.
 -   Validar inicialização automática da VM após login.
 -   Confirmar estado do Companion App no iPad.
 -   Criar repositório Git e ambiente do orquestrador.
--   Verificar Git, Python, Docker e Docker Compose no Mac mini.
+-   Verificar Git, Python, Docker e Docker Compose no servidor.
 -   Implementar a fundação do serviço central.
 
 ## 13. Decisões atuais e pontos em aberto
@@ -285,7 +282,7 @@ justificado.
 -   Agente Casa acessa dinamicamente o MCP do Home Assistant; evitar
     catálogo local manual de devices/tools.
 -   Canais independentes.
--   Mac mini é infraestrutura inicial; HA em VM UTM.
+-   Servidor doméstico com Docker; HA em VM.
 -   LLM inicialmente via APIs.
 -   Começar simples, evitando overengineering.
 
