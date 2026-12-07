@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     # Acesso à API: token compartilhado enviado no header X-API-Key.
     api_token: str = ""
 
+    # Versão do código em execução, gravada na imagem pelo scripts/deploy.sh.
+    app_version: str = "desconhecida"
+
     assistant_config: Path = Path("config/assistente.yaml")
     max_tool_rounds: int = 8
     log_level: str = "INFO"

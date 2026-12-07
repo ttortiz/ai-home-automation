@@ -67,6 +67,7 @@ def build_orchestrator(settings: Settings, db: Database, config: dict) -> Orches
         db, llm, providers, config,
         max_rounds=settings.max_tool_rounds,
         today=lambda: datetime.now(tz).date(),
+        version=settings.app_version,
     )
 
 
@@ -109,6 +110,7 @@ async def health():
         "ha_token_configurado": bool(s.ha_token),
         "llm_chave_configurada": bool(os.environ.get("ANTHROPIC_API_KEY")),
         "api_token_configurado": bool(s.api_token),
+        "versao": s.app_version,
         "modelo": s.llm_model,
         "modelo_pesquisa": s.pesquisa_model if s.pesquisa_enabled else None,
     }

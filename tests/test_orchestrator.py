@@ -281,3 +281,13 @@ async def test_server_tools_go_after_domain_tools_and_haiku_skips_fallbacks():
     assert "fallbacks" not in client.kwargs and "betas" not in client.kwargs
     assert client.kwargs["cache_control"] == {"type": "ephemeral"}
     assert AnthropicLLM(model="claude-sonnet-5-5").use_fallbacks is True
+
+
+async def test_version_goes_to_system_prompt(db):
+    llm = ScriptedLLM([text_turn("Estou na versão commit abc1234.")])
+    orch = Orchestrator(
+        db, llm, lambda: [FakeCasa()], CONFIG, max_rounds=4, today=lambda: date(2026, 12, 6),
+        version="commit abc1234, de 07/12/2026 18:10",
+    )
+    await orch.handle(InboundMessage(channel="web", external_user_id="thiago", text="qual a sua versão?"))
+    assert "commit abc1234, de 07/12/2026 18:10" in llm.seen[0]["system"]

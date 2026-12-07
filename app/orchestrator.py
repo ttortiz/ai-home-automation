@@ -36,6 +36,7 @@ class Orchestrator:
         config: dict[str, Any],
         max_rounds: int = 8,
         today: Callable[[], date] = date.today,
+        version: str = "",
     ) -> None:
         self.db = db
         self.llm = llm
@@ -43,6 +44,7 @@ class Orchestrator:
         self.config = config
         self.max_rounds = max_rounds
         self.today = today
+        self.version = version
         # Últimas tools vistas por domínio. Se um domínio cair no meio de uma
         # conversa, o histórico ainda tem tool_use dele e a API exige que essas
         # tools continuem declaradas; as chamadas então voltam com erro.
@@ -116,6 +118,11 @@ class Orchestrator:
     def _system_prompt(self, notes: list[str]) -> str:
         d = self.today()
         parts = [self.config.get("system", "").strip(), *notes]
+        if self.version:
+            parts.append(
+                f"Sua versão (do orquestrador) é: {self.version}. Se perguntarem qual é a sua "
+                "versão, diga exatamente essa versão, falando a data por extenso."
+            )
         parts.append(f"Hoje é {WEEKDAYS[d.weekday()]}, {d.isoformat()}.")
         return "\n\n".join(p for p in parts if p)
 

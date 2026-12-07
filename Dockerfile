@@ -10,5 +10,9 @@ RUN uv sync --frozen --no-dev
 COPY app ./app
 COPY config ./config
 
+# Versão que o assistente informa quando perguntam. Vem do scripts/deploy.sh.
+ARG APP_VERSION=desconhecida
+ENV APP_VERSION=$APP_VERSION
+
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "::", "--port", "8000"]

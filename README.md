@@ -26,9 +26,11 @@ Pré-requisitos: OrbStack e git.
 
 ```
 cp .env.example .env        # preencha ANTHROPIC_API_KEY, HA_TOKEN e API_TOKEN
-docker compose up -d --build
+./scripts/deploy.sh         # docker compose up -d --build, gravando a versão do commit
 curl http://localhost:8000/health
 ```
+
+Para conferir se a atualização entrou, pergunte ao assistente "qual é a sua versão?". Ele responde com o commit e a data; o `/health` mostra o mesmo em `versao`.
 
 Página de teste: `http://localhost:8000`. Cole o `API_TOKEN` em Configuração.
 
