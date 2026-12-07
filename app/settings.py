@@ -14,8 +14,8 @@ class Settings(BaseSettings):
     # Banco
     database_url: str = "postgresql+asyncpg://nucleo:nucleo@localhost:5432/nucleo"
 
-    # Home Assistant. A VM hoje só tem IPv6 e responde na porta 80.
-    ha_url: str = "http://[2804:14d:32b4:5c1a::100b]"
+    # Home Assistant. Endereço vem do .env (HA_URL); sem padrão ligado a uma casa.
+    ha_url: str = "http://homeassistant.local:8123"
     ha_mcp_path: str = "/api/mcp/assist"
     ha_token: str = ""
 

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Orquestrador de IA",
-        "description": "Endereço do orquestrador na rede (ex.: http://192.168.0.19:8000), o API_TOKEN do .env e a identidade com que o HA fala com ele.",
+        "description": "Endereço do orquestrador na rede (ex.: http://IP_DO_MAC:8000), o API_TOKEN do .env e a identidade com que o HA fala com ele.",
         "data": {
           "url": "Endereço do orquestrador",
           "api_token": "API_TOKEN",
@@ -12,7 +12,7 @@
       },
       "reconfigure": {
         "title": "Reconfigurar orquestrador",
-        "description": "Endereço do orquestrador na rede (ex.: http://192.168.0.19:8000), o API_TOKEN do .env e a identidade com que o HA fala com ele.",
+        "description": "Endereço do orquestrador na rede (ex.: http://IP_DO_MAC:8000), o API_TOKEN do .env e a identidade com que o HA fala com ele.",
         "data": {
           "url": "Endereço do orquestrador",
           "api_token": "API_TOKEN",
