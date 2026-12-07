@@ -25,6 +25,11 @@ system: |
 # Deixe vazio ("") para ele ficar em silêncio.
 resposta_ao_parar: Pronto.
 
+# O que o assistente fala antes de acionar o agente de pesquisa, para a pessoa não
+# ficar esperando em silêncio. Com mais de 60 letras, o HA começa a falar antes de a
+# resposta terminar. Vazio desliga o aviso.
+aviso_pesquisa: Estou pesquisando mais profundamente, aguarde só mais um instante, por favor.
+
 dominios:
   casa:
     instrucoes: |

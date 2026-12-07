@@ -1,5 +1,6 @@
 """API HTTP do núcleo: /health, /v1/messages e a página de teste."""
 
+import asyncio
 import hmac
 import json
 import logging
@@ -10,7 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 
 from app.agents.pesquisa import WEB_SEARCH, PesquisaAgent
 from app.contracts import InboundMessage, Reply
@@ -124,6 +125,41 @@ async def post_message(msg: InboundMessage) -> Reply:
         return await app.state.orchestrator.handle(msg)
     except UnknownIdentity:
         raise HTTPException(403, "Usuário desconhecido neste canal.")
+
+
+@app.post("/v1/messages/stream", dependencies=[Depends(require_token)])
+async def post_message_stream(msg: InboundMessage) -> StreamingResponse:
+    """Igual a /v1/messages, mas em NDJSON: falas intermediárias chegam assim que
+    acontecem ({"tipo": "fala", "texto": ...}) e a resposta final vem por último
+    ({"tipo": "fim", ...Reply}). O HA usa isso para falar o aviso de pesquisa
+    enquanto o especialista trabalha."""
+    queue: asyncio.Queue[dict | None] = asyncio.Queue()
+
+    async def on_text(text: str) -> None:
+        await queue.put({"tipo": "fala", "texto": text})
+
+    async def run() -> None:
+        try:
+            reply = await app.state.orchestrator.handle(msg, on_text=on_text)
+            await queue.put({"tipo": "fim", **reply.model_dump(mode="json")})
+        except UnknownIdentity:
+            await queue.put({"tipo": "erro", "status": 403, "texto": "Usuário desconhecido neste canal."})
+        except Exception:
+            logging.getLogger(__name__).exception("stream_failed")
+            await queue.put({"tipo": "erro", "status": 500, "texto": "Erro interno no orquestrador."})
+        finally:
+            await queue.put(None)
+
+    task = asyncio.create_task(run())
+
+    async def lines():
+        try:
+            while (item := await queue.get()) is not None:
+                yield json.dumps(item, ensure_ascii=False) + "\n"
+        finally:
+            await task
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson")
 
 
 @app.get("/", include_in_schema=False)

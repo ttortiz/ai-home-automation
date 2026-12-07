@@ -47,6 +47,12 @@ async def _setup(hass):
     return entry
 
 
+def _nd(*events):
+    import json
+
+    return "".join(json.dumps(e) + "\n" for e in events)
+
+
 def _agent_id(hass):
     return next(s.entity_id for s in hass.states.async_all("conversation") if "orquestrador" in s.entity_id)
 
@@ -54,7 +60,7 @@ def _agent_id(hass):
 async def test_conversation_forwards_and_keeps_session(hass, aioclient_mock):
     await _setup(hass)
     agent = _agent_id(hass)
-    aioclient_mock.post(f"{URL}/v1/messages", json={"session_id": "s1", "text": "Qual luz?"})
+    aioclient_mock.post(f"{URL}/v1/messages/stream", text=_nd({"tipo": "fim", "session_id": "s1", "text": "Qual luz?"}))
 
     r1 = await conversation.async_converse(hass, "apague a luz", None, Context(), "pt-BR", agent_id=agent)
     assert r1.response.speech["plain"]["speech"] == "Qual luz?"
@@ -64,7 +70,7 @@ async def test_conversation_forwards_and_keeps_session(hass, aioclient_mock):
     assert sent[3]["X-API-Key"] == "tok"
 
     aioclient_mock.clear_requests()
-    aioclient_mock.post(f"{URL}/v1/messages", json={"session_id": "s1", "text": "Apaguei a luz da sala."})
+    aioclient_mock.post(f"{URL}/v1/messages/stream", text=_nd({"tipo": "fim", "session_id": "s1", "text": "Apaguei a luz da sala."}))
     r2 = await conversation.async_converse(hass, "a da sala", r1.conversation_id, Context(), "pt-BR", agent_id=agent)
     assert r2.response.speech["plain"]["speech"] == "Apaguei a luz da sala."
     assert r2.continue_conversation is False
@@ -73,7 +79,7 @@ async def test_conversation_forwards_and_keeps_session(hass, aioclient_mock):
 
 async def test_conversation_speaks_error_when_down(hass, aioclient_mock):
     await _setup(hass)
-    aioclient_mock.post(f"{URL}/v1/messages", status=500)
+    aioclient_mock.post(f"{URL}/v1/messages/stream", status=500)
     r = await conversation.async_converse(hass, "oi", None, Context(), "pt-BR", agent_id=_agent_id(hass))
     assert "erro 500" in r.response.speech["plain"]["speech"]
 
@@ -101,7 +107,21 @@ def test_expects_reply(text, expected):
 
 async def test_conversation_stays_silent_on_stop(hass, aioclient_mock):
     await _setup(hass)
-    aioclient_mock.post(f"{URL}/v1/messages", json={"session_id": "s1", "text": "", "silencio": True})
+    aioclient_mock.post(f"{URL}/v1/messages/stream", text=_nd({"tipo": "fim", "session_id": "s1", "text": "", "silencio": True}))
     r = await conversation.async_converse(hass, "pare", None, Context(), "pt-BR", agent_id=_agent_id(hass))
     assert r.response.speech.get("plain", {}).get("speech", "") == ""
+    assert r.continue_conversation is False
+
+
+async def test_conversation_streams_notice_then_answer(hass, aioclient_mock):
+    await _setup(hass)
+    aioclient_mock.post(
+        f"{URL}/v1/messages/stream",
+        text=_nd(
+            {"tipo": "fala", "texto": "Estou pesquisando mais profundamente."},
+            {"tipo": "fim", "session_id": "s1", "text": "O Palmeiras venceu."},
+        ),
+    )
+    r = await conversation.async_converse(hass, "quem ganhou?", None, Context(), "pt-BR", agent_id=_agent_id(hass))
+    assert r.response.speech["plain"]["speech"] == "O Palmeiras venceu."
     assert r.continue_conversation is False

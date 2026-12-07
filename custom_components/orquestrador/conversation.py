@@ -13,7 +13,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .client import OrquestradorError, send_message
+from .client import OrquestradorError, stream_message
 from .const import CONF_API_TOKEN, CONF_URL, CONF_USER_ID, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -45,6 +45,9 @@ class OrquestradorAgent(conversation.ConversationEntity, conversation.AbstractCo
     _attr_has_entity_name = True
     _attr_name = None
     _attr_supported_features = conversation.ConversationEntityFeature.CONTROL
+    # Com TTS que aceita streaming, o HA começa a falar o aviso de pesquisa
+    # enquanto o orquestrador ainda trabalha na resposta.
+    _attr_supports_streaming = True
 
     def __init__(self, entry: ConfigEntry) -> None:
         self.entry = entry
@@ -76,23 +79,36 @@ class OrquestradorAgent(conversation.ConversationEntity, conversation.AbstractCo
     ) -> conversation.ConversationResult:
         data = self.entry.data
         conv_id = chat_log.conversation_id
-        try:
-            reply = await send_message(
-                async_get_clientsession(self.hass),
-                data[CONF_URL], data[CONF_API_TOKEN], data[CONF_USER_ID],
-                user_input.text, self._sessions.get(conv_id),
-            )
-            silent = bool(reply.get("silencio"))
-            text = "" if silent else (reply.get("text") or "Pronto.")
-            if sid := reply.get("session_id"):
-                self._sessions[conv_id] = sid
-        except OrquestradorError as err:
-            _LOGGER.warning("Falha no orquestrador: %s", err)
-            text = str(err)
+        final: dict = {"text": ""}
 
-        chat_log.async_add_assistant_content_without_tools(
-            conversation.AssistantContent(agent_id=user_input.agent_id, content=text or None)
-        )
+        async def deltas():
+            try:
+                async for event in stream_message(
+                    async_get_clientsession(self.hass),
+                    data[CONF_URL], data[CONF_API_TOKEN], data[CONF_USER_ID],
+                    user_input.text, self._sessions.get(conv_id),
+                ):
+                    if event.get("tipo") == "fala" and event.get("texto"):
+                        # Fala intermediária (ex.: "Estou pesquisando..."): vira uma
+                        # mensagem própria, e o TTS em streaming já começa a falar.
+                        yield {"role": "assistant"}
+                        yield {"content": event["texto"] + " "}
+                    elif event.get("tipo") == "fim":
+                        if sid := event.get("session_id"):
+                            self._sessions[conv_id] = sid
+                        silent = bool(event.get("silencio"))
+                        final["text"] = "" if silent else (event.get("text") or "Pronto.")
+            except OrquestradorError as err:
+                _LOGGER.warning("Falha no orquestrador: %s", err)
+                final["text"] = str(err)
+            if final["text"]:
+                yield {"role": "assistant"}
+                yield {"content": final["text"]}
+
+        async for _content in chat_log.async_add_delta_content_stream(user_input.agent_id, deltas()):
+            pass
+
+        text = final["text"]
         response = intent.IntentResponse(language=user_input.language)
         if text:
             # Sem fala (comando de parar), o pipeline não gera áudio e o satélite fica quieto.
