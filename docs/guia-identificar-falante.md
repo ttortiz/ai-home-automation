@@ -40,8 +40,10 @@ Pronto quando: o BOX continua entendendo tudo como antes.
 Diga ao BOX: "Okay Nabu, quero cadastrar uma nova pessoa".
 
 1. O assistente pergunta o nome. Responda, por exemplo, "Leila".
-2. Ele pede 8 frases, uma de cada vez ("Frase 1 de 8. Repita: …"). A pessoa repete cada uma. O microfone volta a abrir sozinho, sem precisar da palavra de ativação.
-3. No fim ele diz "Pronto! Gravei 8 frases de Leila." A partir daí, ele já reconhece a voz.
+2. Ele pede 10 frases, uma de cada vez ("Frase 1 de 10. Em tom normal. Repita: …"). A pessoa repete cada uma. O microfone volta a abrir sozinho, sem precisar da palavra de ativação.
+3. No fim ele diz "Pronto! Gravei 10 frases de Leila." A partir daí, ele já reconhece a voz.
+
+Duas das frases começam com "Okay Nabu", em tom normal e mais alto. Atenção: no uso do dia a dia, o BOX detecta a palavra de ativação no próprio aparelho e normalmente só manda ao HA o áudio que vem depois dela, então a identificação trabalha com o pedido ("acende a luz…"), não com o "Okay Nabu". Para conferir no seu BOX, fale "Okay Nabu, que horas são" e ouça a gravação na página do I3b: se o "Okay Nabu" não aparecer, essas duas frases valem como amostras de tom, não da palavra de ativação.
 
 Se uma gravação falhar, ele pede a mesma frase de novo; na segunda falha, pula para a próxima. "Cancelar" interrompe, e as frases já gravadas continuam salvas. Para melhorar o reconhecimento de alguém já cadastrado, peça para cadastrar a mesma pessoa de novo: as frases novas se somam às antigas. "Quem você conhece pela voz?" lista quem está cadastrado.
 

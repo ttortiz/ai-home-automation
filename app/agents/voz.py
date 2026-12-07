@@ -19,16 +19,21 @@ from app.contracts import Context, ToolResult, ToolSpec
 
 log = logging.getLogger(__name__)
 
-# Frases variadas, de 3 a 5 segundos cada, com sons diferentes do português.
-FRASES = [
+# Frases variadas, de 3 a 5 segundos cada, com sons diferentes do português. Nenhuma
+# é um comando da casa, para o HA não executar nada se tratar comandos localmente.
+# Cada item é a frase ou (instrução de tom, frase). "Okay Nabu" em dois tons, a pedido
+# do Thiago, porque é o que mais se fala para o BOX.
+FRASES: list[str | tuple[str, str]] = [
+    ("Em tom normal. ", "Okay Nabu, bom dia, tudo bem com você?"),
     "Hoje o dia está bonito e eu vou sair para caminhar no parque.",
-    "Por favor, acende a luz da cozinha e fecha a janela da sala.",
+    "Minha cor favorita é o azul, mas eu também gosto de verde.",
     "Amanhã cedo eu tenho uma reunião importante no escritório.",
-    "Qual vai ser a temperatura máxima no fim de semana?",
+    "No domingo a gente vai almoçar na casa da minha mãe.",
     "O cachorro do vizinho latiu a noite inteira sem parar.",
-    "Coloca uma música tranquila enquanto eu preparo o jantar.",
     "Lembra de comprar pão, leite, café e frutas no mercado.",
     "Eu gosto de assistir filmes de aventura com a família.",
+    "Coloca uma música tranquila enquanto eu preparo o jantar.",
+    ("Agora mais alto, como se estivesse do outro lado da sala. ", "Okay Nabu, cheguei em casa!"),
 ]
 TENTATIVAS = 2  # por frase, antes de pular para a próxima
 VALIDADE_S = 600  # um cadastro parado por mais tempo que isso é esquecido
@@ -81,7 +86,7 @@ class CadastroVoz:
     """Roteiro do cadastro, por conversa. Fica em memória: se o orquestrador
     reiniciar no meio, as frases já gravadas continuam salvas no serviço de voz."""
 
-    def __init__(self, cliente: VozClient, frases: list[str] = FRASES) -> None:
+    def __init__(self, cliente: VozClient, frases: list[str | tuple[str, str]] = FRASES) -> None:
         self.cliente = cliente
         self.frases = frases
         self._ativos: dict[str, Estado] = {}
@@ -97,8 +102,9 @@ class CadastroVoz:
         return self._ativos.pop(session_id, None) is not None
 
     def _pedir(self, e: Estado, prefixo: str = "") -> Passo:
-        n = len(self.frases)
-        return Passo(f"{prefixo}Frase {e.frase + 1} de {n}. Repita: {self.frases[e.frase]}", True)
+        item = self.frases[e.frase]
+        dica, frase = item if isinstance(item, tuple) else ("", item)
+        return Passo(f"{prefixo}Frase {e.frase + 1} de {len(self.frases)}. {dica}Repita: {frase}", True)
 
     def iniciar(self, session_id: str, nome: str) -> Passo:
         e = Estado(pessoa=slug(nome), nome=nome.strip())

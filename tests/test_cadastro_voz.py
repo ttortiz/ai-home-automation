@@ -7,7 +7,7 @@ from app.contracts import InboundMessage, LLMResponse, ToolCall
 from app.orchestrator import Orchestrator
 from tests.test_orchestrator import CONFIG, FakeCasa, ScriptedLLM, db, text_turn  # noqa: F401
 
-FRASES = ["Frase um.", "Frase dois.", "Frase três."]
+FRASES = ["Frase um.", "Frase dois.", ("Mais alto. ", "Frase três.")]
 
 
 class FakeVoz:
@@ -61,6 +61,7 @@ async def test_cadastro_completo_pede_cada_frase_e_salva(db):
     r = await orq.handle(ha("frase um", sid, clip="c1"))
     assert r.text == "Ótimo. Frase 2 de 3. Repita: Frase dois." and r.continuar
     r = await orq.handle(ha("frase dois", sid, clip="c2"))
+    assert r.text == "Ótimo. Frase 3 de 3. Mais alto. Repita: Frase três."
     r = await orq.handle(ha("frase três", sid, clip="c3"))
     assert r.text.startswith("Pronto! Gravei 3 frases de Maria José.") and r.continuar is False
     assert voz.gravacoes == [("maria-jose", "Maria José", "c1"), ("maria-jose", "Maria José", "c2"), ("maria-jose", "Maria José", "c3")]
