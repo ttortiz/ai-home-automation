@@ -7,7 +7,7 @@ Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [
 Pedido do Thiago: o assistente começava a responder quando ele ainda estava pensando, e aumentar a espera do fim de fala pioraria a conversa.
 
 1. **Frase cortada vira "Pode continuar?".** Se a frase termina numa palavra que não fecha frase (artigo, preposição, conjunção: "liga a luz do"), o orquestrador responde "Pode continuar?" sem chamar o LLM, e o BOX volta a ouvir porque a resposta é uma pergunta. O pedaço seguinte chega na mesma conversa e o LLM junta as partes. Casos mais sutis ficam com o LLM, instruído no prompt. A detecção de fim de fala do BOX continua no padrão.
-2. **Comando de parar.** "Pare", "chega", "cancela", "esquece" e parecidos, como frase inteira, fazem o orquestrador devolver `silencio: true` sem chamar o LLM e sem gravar no histórico. A integração do HA (0.2.0) devolve uma resposta sem fala, e o pipeline do HA pula o TTS.
+2. **Comando de parar.** "Pare", "chega", "cancela", "esquece" e parecidos, como frase inteira, são resolvidos sem chamar o LLM e sem gravar no histórico. Por preferência do Thiago, ele responde só "Pronto." (`resposta_ao_parar` em `config/assistente.yaml`). Com o valor vazio, o orquestrador devolve `silencio: true`, a integração do HA (0.2.0) responde sem fala e o pipeline pula o TTS.
 
 ## 2026-12-07: Agente de entrada rápido com especialistas como tools
 
