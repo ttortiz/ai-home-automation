@@ -7,13 +7,13 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .client import OrquestradorError, check_health, send_message
-from .const import CONF_API_TOKEN, CONF_URL, CONF_USER_ID, DEFAULT_URL, DEFAULT_USER_ID, DOMAIN
+from .const import CONF_API_TOKEN, CONF_URL, CONF_USER_ID, DEFAULT_USER_ID, DOMAIN
 
 
 def _schema(defaults: dict[str, Any]) -> vol.Schema:
     return vol.Schema(
         {
-            vol.Required(CONF_URL, default=defaults.get(CONF_URL, DEFAULT_URL)): str,
+            vol.Required(CONF_URL, default=defaults.get(CONF_URL, vol.UNDEFINED)): str,
             vol.Required(CONF_API_TOKEN, default=defaults.get(CONF_API_TOKEN, "")): str,
             vol.Required(CONF_USER_ID, default=defaults.get(CONF_USER_ID, DEFAULT_USER_ID)): str,
         }
