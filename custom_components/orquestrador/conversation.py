@@ -14,7 +14,7 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .client import OrquestradorError, stream_message
-from .const import CONF_API_TOKEN, CONF_URL, CONF_USER_ID, DOMAIN
+from .const import CONF_API_TOKEN, CONF_URL, CONF_USER_ID, DOMAIN, VOZ_ESPERA_S
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -80,13 +80,15 @@ class OrquestradorAgent(conversation.ConversationEntity, conversation.AbstractCo
         data = self.entry.data
         conv_id = chat_log.conversation_id
         final: dict = {"text": ""}
+        # Quem falou, se a fala veio pela entidade com identificação de voz ligada.
+        falante = await self.entry.runtime_data.obter(VOZ_ESPERA_S)
 
         async def deltas():
             try:
                 async for event in stream_message(
                     async_get_clientsession(self.hass),
                     data[CONF_URL], data[CONF_API_TOKEN], data[CONF_USER_ID],
-                    user_input.text, self._sessions.get(conv_id),
+                    user_input.text, self._sessions.get(conv_id), falante,
                 ):
                     if event.get("tipo") == "fala" and event.get("texto"):
                         # Fala intermediária (ex.: "Estou pesquisando..."): vira uma

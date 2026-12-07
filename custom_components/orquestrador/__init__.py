@@ -1,13 +1,18 @@
-"""Orquestrador de IA: agente de conversa do HA que repassa o pedido ao orquestrador."""
+"""Orquestrador de IA: agente de conversa do HA que repassa o pedido ao orquestrador,
+e fala para texto que identifica quem está falando (opcional)."""
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
-PLATFORMS = [Platform.CONVERSATION]
+from .voz import Falantes
+
+PLATFORMS = [Platform.CONVERSATION, Platform.STT]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    # A fala para texto deixa aqui quem falou; o agente de conversa pega logo depois.
+    entry.runtime_data = Falantes()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_reload))
     return True

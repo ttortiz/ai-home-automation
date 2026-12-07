@@ -13,6 +13,9 @@ class InboundMessage(BaseModel):
     external_user_id: str = Field(examples=["thiago"])
     session_id: str | None = None
     text: str = Field(min_length=1, max_length=4000)
+    # Quem falou, quando o canal sabe (identificação de voz do HA). Não muda a
+    # identidade nem a conversa: só avisa o assistente com quem ele está falando.
+    falante: str | None = Field(default=None, max_length=60)
 
 
 class ActionLog(BaseModel):

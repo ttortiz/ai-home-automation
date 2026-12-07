@@ -19,5 +19,18 @@
     "abort": {
       "already_configured": "Esse orquestrador já está configurado."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Identificação de quem fala",
+        "description": "Para usar, escolha a entidade 'Fala com identificação de voz' como fala para texto no assistente de voz. Ela repassa o áudio para a transcrição abaixo e, com a identificação ligada, manda uma cópia para o serviço de voz no Mac mini.",
+        "data": {
+          "identificar_falante": "Identificar quem está falando",
+          "voz_url": "Endereço do serviço de voz (porta 8100)",
+          "stt_base": "Transcrição usada de fato (ex.: Home Assistant Cloud)"
+        }
+      }
+    }
   }
 }

@@ -2,6 +2,16 @@
 
 Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [documento de visão](visao.md).
 
+## 2026-12-07: Identificar quem está falando pela voz
+
+Pedido do Thiago: o assistente saber se quem fala é ele ou a Leila, como algo separado da transcrição e que dê para desligar.
+
+1. **Transcrição continua a do HA (Cloud).** A integração ganhou uma entidade de fala para texto que repassa o áudio à transcrição escolhida e manda uma cópia ao serviço de voz. O tempo de resposta fica o mesmo: a identificação começa quando a fala termina, em paralelo com o fim da transcrição, e o agente de conversa espera no máximo 1,5 s por ela.
+2. **Serviço `voz` local, no mesmo repositório e em container próprio**, com o ECAPA do SpeechBrain (CPU). Fica fora da imagem do orquestrador para não carregar o PyTorch nela, e sobe só com `COMPOSE_PROFILES=voz`.
+3. **O nome vai no campo `falante`**, não na identidade. O usuário continua `Casa (voz)` e a conversa não se quebra quando a outra pessoa responde; o orquestrador põe `[Falando: Nome]` antes do texto.
+4. **Cadastro com as falas do próprio BOX:** as últimas 30 ficam guardadas e cada um marca as suas numa página. Mesmo microfone e mesma sala do uso real.
+5. **Não é autenticação.** Serve para personalizar; ações sensíveis continuam pedindo confirmação. Ver [guia](guia-identificar-falante.md).
+
 ## 2026-12-07: Aviso de pesquisa e busca obrigatória
 
 Pedido do Thiago depois de olhar o log do dia: o agente de entrada perguntava "quer que eu pesquise?" e, numa vez, o especialista respondeu de memória enquanto o agente dizia "pela minha pesquisa".

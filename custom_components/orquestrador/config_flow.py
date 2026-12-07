@@ -3,11 +3,25 @@
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import callback
+from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .client import OrquestradorError, check_health, send_message
-from .const import CONF_API_TOKEN, CONF_URL, CONF_USER_ID, DEFAULT_URL, DEFAULT_USER_ID, DOMAIN
+from .const import (
+    CONF_API_TOKEN,
+    CONF_IDENTIFICAR,
+    CONF_STT_BASE,
+    CONF_URL,
+    CONF_USER_ID,
+    CONF_VOZ_URL,
+    DEFAULT_STT_BASE,
+    DEFAULT_URL,
+    DEFAULT_USER_ID,
+    DOMAIN,
+)
+from .voz import url_padrao
 
 
 def _schema(defaults: dict[str, Any]) -> vol.Schema:
@@ -22,6 +36,11 @@ def _schema(defaults: dict[str, Any]) -> vol.Schema:
 
 class OrquestradorConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> "OrquestradorOptionsFlow":
+        return OrquestradorOptionsFlow()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -47,3 +66,25 @@ class OrquestradorConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user", data_schema=_schema(user_input or {}), errors=errors
         )
+
+
+class OrquestradorOptionsFlow(OptionsFlow):
+    """Identificação de quem fala: liga/desliga, endereço do serviço de voz e a
+    transcrição para onde o áudio é repassado."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        opts = self.config_entry.options
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_IDENTIFICAR, default=opts.get(CONF_IDENTIFICAR, False)): bool,
+                vol.Required(
+                    CONF_VOZ_URL, default=opts.get(CONF_VOZ_URL) or url_padrao(self.config_entry.data[CONF_URL])
+                ): str,
+                vol.Required(CONF_STT_BASE, default=opts.get(CONF_STT_BASE, DEFAULT_STT_BASE)): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="stt")
+                ),
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)

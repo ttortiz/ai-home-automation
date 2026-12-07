@@ -62,6 +62,7 @@ class Orchestrator:
             "request_done",
             extra={
                 "session_id": reply.session_id,
+                "falante": msg.falante,
                 "duration_ms": int((time.monotonic() - start) * 1000),
                 "tools": [a.tool for a in reply.actions],
             },
@@ -91,7 +92,8 @@ class Orchestrator:
 
             rows = await db.scalars(select(Message).where(Message.session_id == chat.id).order_by(Message.id))
             history: list[dict[str, Any]] = [{"role": m.role, "content": m.content} for m in rows]
-            user_msg = {"role": "user", "content": [{"type": "text", "text": msg.text}]}
+            text = f"[Falando: {msg.falante}] {msg.text}" if msg.falante else msg.text
+            user_msg = {"role": "user", "content": [{"type": "text", "text": text}]}
             history.append(user_msg)
             db.add(Message(session_id=chat.id, role="user", content=user_msg["content"]))
             await db.commit()
