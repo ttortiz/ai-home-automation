@@ -97,3 +97,16 @@ from custom_components.orquestrador.conversation import expects_reply
 )
 def test_expects_reply(text, expected):
     assert expects_reply(text) is expected
+
+
+async def test_reconfigure_changes_url(hass, aioclient_mock):
+    entry = await _setup(hass)
+    new = "http://mac.local:8000"
+    aioclient_mock.get(f"{new}/health", json={"status": "ok"})
+    aioclient_mock.post(f"{new}/v1/messages", json={"session_id": "s1", "text": "ok"})
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "reconfigure"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**DATA, "url": new + "/"})
+    assert result["type"] == "abort"
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data["url"] == new
