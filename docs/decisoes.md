@@ -2,6 +2,14 @@
 
 Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [documento de visão](visao.md).
 
+## 2026-12-07: Aviso de pesquisa e busca obrigatória
+
+Pedido do Thiago depois de olhar o log do dia: o agente de entrada perguntava "quer que eu pesquise?" e, numa vez, o especialista respondeu de memória enquanto o agente dizia "pela minha pesquisa".
+
+1. **Pesquisa sem pedir licença.** O agente de entrada chama `pesquisa__perguntar` direto quando precisa.
+2. **Busca sempre.** O agente de pesquisa faz pelo menos uma busca na web antes de responder. Se não buscou, o resultado chega ao agente de entrada com uma nota dizendo isso, para ele não afirmar que pesquisou.
+3. **Aviso falado.** Antes de acionar um especialista lento, o orquestrador emite a fala `aviso_pesquisa` ("Estou pesquisando mais profundamente…") pelo novo `/v1/messages/stream` (NDJSON). A integração do HA (0.3.0) usa esse endpoint com streaming: com um TTS que aceita streaming (Piper ou HA Cloud recentes), o aviso é falado enquanto a pesquisa roda. O aviso tem mais de 60 letras porque é a partir daí que o HA começa a falar antes de a resposta terminar.
+
 ## 2026-12-07: Fluidez da conversa por voz
 
 Pedido do Thiago: o assistente começava a responder quando ele ainda estava pensando, e aumentar a espera do fim de fala pioraria a conversa.

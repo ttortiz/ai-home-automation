@@ -353,3 +353,43 @@ async def test_cut_off_asks_to_continue_then_joins(db):
     # O LLM recebe os dois pedaços e o "Pode continuar?" entre eles.
     texts = [m["content"][0]["text"] for m in llm.seen[0]["messages"]]
     assert texts == ["apaga a luz da", CONTINUE_TEXT, "sala"]
+
+
+# --- Aviso antes de pesquisar e busca obrigatória ---
+
+from app.agents.pesquisa import NO_SEARCH_NOTE  # noqa: E402
+
+
+async def test_notice_is_sent_before_research_only(db):
+    said: list[str] = []
+
+    async def on_text(t):
+        said.append(t)
+
+    config = {**CONFIG, "aviso_pesquisa": "Estou pesquisando mais profundamente."}
+    searched = LLMResponse(
+        content=[
+            {"type": "server_tool_use", "id": "s1", "name": "web_search", "input": {"query": "x"}},
+            {"type": "text", "text": "Resultado."},
+        ],
+        stop_reason="end_turn", text="Resultado.", model="fake",
+    )
+    llm = ScriptedLLM([research_turn(), text_turn("Resultado."), tool_turn(), text_turn("Apaguei.")])
+    orch = Orchestrator(
+        db, llm, lambda: [FakeCasa(), PesquisaAgent(ScriptedLLM([searched]))], config,
+        max_rounds=4, today=lambda: date(2026, 12, 6),
+    )
+    await orch.handle(InboundMessage(channel="web", external_user_id="thiago", text="pesquisa"), on_text=on_text)
+    assert said == ["Estou pesquisando mais profundamente."]
+    # A busca aconteceu: o resultado vai sem a nota de "sem busca".
+    assert NO_SEARCH_NOTE not in llm.seen[1]["messages"][2]["content"][0]["content"]
+
+    said.clear()
+    await orch.handle(InboundMessage(channel="web", external_user_id="thiago", text="apaga a sala"), on_text=on_text)
+    assert said == []
+
+
+async def test_research_without_search_is_flagged():
+    agent = PesquisaAgent(ScriptedLLM([text_turn("De memória.")]))
+    result = await agent.call(TOOL_NAME, {"pergunta": "builds de Spiritborn"}, Context(user_id=1, session_id="s", channel="web"))
+    assert result.text.startswith("De memória.") and NO_SEARCH_NOTE in result.text

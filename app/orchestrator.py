@@ -10,7 +10,7 @@ import logging
 import time
 from contextlib import AsyncExitStack
 from datetime import date
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 from sqlalchemy import select
 
@@ -51,9 +51,13 @@ class Orchestrator:
         # tools continuem declaradas; as chamadas então voltam com erro.
         self._tool_cache: dict[str, list] = {}
 
-    async def handle(self, msg: InboundMessage) -> Reply:
+    async def handle(
+        self, msg: InboundMessage, on_text: Callable[[str], Awaitable[None]] | None = None
+    ) -> Reply:
+        """Atende um pedido. `on_text` recebe falas intermediárias (por exemplo, o aviso
+        de que vai pesquisar), para o canal falar enquanto o resto é processado."""
         start = time.monotonic()
-        reply = await self._handle(msg)
+        reply = await self._handle(msg, on_text)
         log.info(
             "request_done",
             extra={
@@ -64,7 +68,7 @@ class Orchestrator:
         )
         return reply
 
-    async def _handle(self, msg: InboundMessage) -> Reply:
+    async def _handle(self, msg: InboundMessage, on_text=None) -> Reply:
         async with self.db.sessionmaker() as db:
             user_id = await resolve_user(db, msg.channel, msg.external_user_id)
             if user_id is None:
@@ -104,7 +108,7 @@ class Orchestrator:
             async with AsyncExitStack() as stack:
                 tools, owner, notes = await self._open_providers(stack)
                 system = self._system_prompt(notes)
-                text = await self._loop(db, ctx, system, history, tools, owner, actions)
+                text = await self._loop(db, ctx, system, history, tools, owner, actions, on_text)
             await db.commit()
             return Reply(session_id=chat.id, text=text, actions=actions)
 
@@ -143,8 +147,9 @@ class Orchestrator:
         parts.append(f"Hoje é {WEEKDAYS[d.weekday()]}, {d.isoformat()}.")
         return "\n\n".join(p for p in parts if p)
 
-    async def _loop(self, db, ctx, system, history, tools, owner, actions) -> str:
+    async def _loop(self, db, ctx, system, history, tools, owner, actions, on_text=None) -> str:
         last: LLMResponse | None = None
+        warned = False
         for _ in range(self.max_rounds):
             try:
                 last = await self.llm.complete(system, history, tools)
@@ -178,6 +183,12 @@ class Orchestrator:
                 db.add(Message(session_id=ctx.session_id, role="user", content=tool_msg["content"]))
                 await db.commit()
                 break
+            slow = any(getattr(owner.get(c.name), "slow", False) for c in last.tool_calls)
+            notice = (self.config.get("aviso_pesquisa") or "").strip()
+            if slow and notice and on_text and not warned:
+                # Um especialista vai demorar: avisa antes, para a pessoa não ficar no silêncio.
+                warned = True
+                await on_text(notice)
             results = await asyncio.gather(*(self._run_tool(db, ctx, owner, c, actions) for c in last.tool_calls))
             tool_msg = self.llm.tool_results_message(list(zip(last.tool_calls, results)))
             history.append(tool_msg)
