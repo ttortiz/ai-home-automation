@@ -4,31 +4,31 @@ O firmware em [`esphome/esp32-s3-box-3.yaml`](../esphome/esp32-s3-box-3.yaml) é
 
 Para voltar ao oficial, refaça a etapa B3 do [guia do BOX-3](guia-box3.md).
 
+## Jeito rápido: gravar pelo Mac mini por OTA
+
+Como no firmware oficial, o Wi-Fi e a chave da API ficam guardados no BOX, então não precisa adotar nem de secrets. No Mac mini, na pasta do repositório:
+
+```
+docker run --rm -v "$PWD/esphome:/config" esphome/esphome run esp32-s3-box-3.yaml --device esp32-s3-box-3-bbc8d4.local --no-logs
+```
+
+Se `.local` não resolver, use o IP do BOX. O jeito pelo add-on, abaixo, também funciona.
+
 ## P1. ESPHome Device Builder
 
 1. No HA: Configurações > Add-ons > Loja > **ESPHome Device Builder** > Instalar > Iniciar. Ligue "Mostrar na barra lateral".
 2. Abra o ESPHome pela barra lateral. O BOX deve aparecer como descoberto: clique **Adopt** (ou **Take control**) > **Adopt**. Ele pede a rede Wi-Fi na primeira vez.
 3. Quando ele oferecer instalar, **feche** sem instalar.
 
-## P2. Guardar a chave e o Wi-Fi nos secrets
-
-1. No cartão do BOX, clique **Edit** e copie o valor que aparece em `api:` > `encryption:` > `key:`.
-2. Feche o editor e clique **Secrets** (canto de cima, à direita). Confira que existem `wifi_ssid` e `wifi_password`, e acrescente uma linha com a chave copiada:
-   ```
-   box3_api_key: "a chave copiada"
-   ```
-3. **Save**.
-
-## P3. Trocar o firmware
+## P2. Trocar o firmware
 
 1. No cartão do BOX, **Edit**. Apague tudo.
 2. Abra `esphome/esp32-s3-box-3.yaml` no GitHub, clique **Raw**, selecione tudo, copie e cole no editor.
 3. Não precisa mudar o nome: o firmware acrescenta o final do MAC sozinho, e o BOX continua `esp32-s3-box-3-bbc8d4`.
 4. **Save** > **Install** > **Wirelessly**. A primeira compilação demora uns 10 minutos.
 5. Se a instalação sem fio falhar, ligue o BOX no Mac pelo USB-C e use **Install** > **Plug into this computer** no Chrome.
-6. Se o HA pedir a chave de criptografia do BOX, cole a mesma `box3_api_key`.
 
-## P4. Testar
+## P3. Testar
 
 1. No dispositivo do BOX no HA, confira que o **Assistente** continua "Orquestrador de IA" e a wake word está **On device**.
 2. Diga "Okay Nabu, me conta uma história". Quando ele começar a falar, a tela mostra o botão vermelho. Toque na tela: a fala para.

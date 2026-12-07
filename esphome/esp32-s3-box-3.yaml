@@ -3,8 +3,10 @@
 # Cópia do firmware oficial (github.com/esphome/wake-word-voice-assistants,
 # esp32-s3-box-3/esp32-s3-box-3.yaml). Mudanças marcadas com [orquestrador]:
 # - enquanto o BOX responde, a tela mostra um botão vermelho de parar;
-# - um toque na tela durante a resposta corta a fala e encerra o pedido;
-# - Wi-Fi e chave da API vêm do secrets.yaml do ESPHome.
+# - um toque na tela durante a resposta corta a fala e encerra o pedido.
+# Como no oficial, Wi-Fi e chave da API ficam guardados no próprio BOX e não vão
+# no arquivo, então dá para gravar por OTA sem secrets:
+#   docker run --rm -v "$PWD/esphome:/config" esphome/esphome run esp32-s3-box-3.yaml --device <ip do BOX> --no-logs
 # Para voltar ao oficial, grave de novo pela página do S3-BOX-3 no site do Home Assistant.
 
 ---
@@ -77,9 +79,6 @@ psram:
   speed: 80MHz
 
 api:
-  # [orquestrador] Mesma chave que o ESPHome gerou ao adotar o BOX (ver docs/guia-box3-parar.md).
-  encryption:
-    key: !secret box3_api_key
   on_client_connected:
     - script.execute: draw_display
   on_client_disconnected:
@@ -93,9 +92,6 @@ logger:
   hardware_uart: USB_SERIAL_JTAG
 
 wifi:
-  # [orquestrador] O arquivo oficial recebe o Wi-Fi do arquivo de adoção; aqui vem do secrets.yaml.
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
   ap:
   on_connect:
     - script.execute: draw_display
