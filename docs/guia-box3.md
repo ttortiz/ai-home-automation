@@ -54,7 +54,7 @@ Pronto quando: o BOX acende a luz e responde em português. Daqui em diante é s
 
 ## B5. Atualizar o orquestrador no servidor
 
-O orquestrador precisa conhecer o "usuário" da voz: em `config/assistente.yaml`, uma pessoa com a identidade canal `ha`, `external_id: casa` (já está no exemplo).
+O orquestrador precisa conhecer o "usuário" da voz: em `config/assistente.yaml`, a identidade canal `ha`, `external_id: casa` (já está lá).
 
 Na pasta do repositório, no servidor:
 

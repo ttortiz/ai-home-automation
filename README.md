@@ -15,8 +15,8 @@ O Home Assistant é a fonte da verdade da casa e roda na rede local, em VM ou m�
 Em qualquer servidor da rede local com Docker Compose e git.
 
 ```
-cp .env.example .env                                    # preencha ANTHROPIC_API_KEY, HA_URL, HA_TOKEN e API_TOKEN
-cp config/assistente.example.yaml config/assistente.yaml  # pessoas e instruções da casa (fora do Git)
+cp .env.example .env                              # chaves, HA_URL e tokens
+cp config/pessoal.example.env config/pessoal.env  # nomes e dados pessoais (placeholders do assistente.yaml)
 docker compose up -d --build
 curl http://localhost:8000/health
 ```
@@ -47,10 +47,11 @@ app/
   channels/web/         página de teste
 custom_components/
   orquestrador/         integração do HA: agente de conversa que repassa ao orquestrador
-config/assistente.example.yaml  exemplo de instruções, usuários e preços (o real fica fora do Git)
+config/assistente.yaml  instruções, usuários e preços (dados pessoais por placeholder)
+config/pessoal.env      valores pessoais dos placeholders (fora do Git)
 docs/                   visão, decisões, guia de voz, o que revisar
 ```
 
 ## Segredos
 
-Nada de token, chave de API, senha ou dado pessoal no Git. Configuração local fica em `.env` e `config/assistente.yaml`, ambos no `.gitignore`.
+Nada de token, chave de API, senha ou dado pessoal no Git. Segredos ficam em `.env` e dados pessoais em `config/pessoal.env`, ambos no `.gitignore`. O `config/assistente.yaml` só referencia os dados pessoais por placeholder.

@@ -4,6 +4,9 @@ services:
     env_file: .env
     ports:
       - "8000:8000"
+    # Configuração montada do host: editar assistente.yaml ou pessoal.env só pede restart.
+    volumes:
+      - ./config:/srv/config:ro
     environment:
       TZ: ${TIMEZONE:-UTC}
       DATABASE_URL: postgresql+asyncpg://nucleo:${POSTGRES_PASSWORD:-nucleo}@db:5432/nucleo

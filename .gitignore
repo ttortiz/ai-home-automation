@@ -20,5 +20,5 @@ build/
 .vscode/
 *.log
 
-# Configuração real do assistente (pessoas, instruções da casa)
-config/assistente.yaml
+# Dados pessoais (placeholders do config/assistente.yaml)
+config/pessoal.env

@@ -1,11 +1,13 @@
 """Configuração vinda do ambiente (.env) e do arquivo YAML do assistente."""
 
-import logging
+import re
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import yaml
+from dotenv import dotenv_values
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,6 +32,7 @@ class Settings(BaseSettings):
     api_token: str = ""
 
     assistant_config: Path = Path("config/assistente.yaml")
+    personal_file: Path = Path("config/pessoal.env")
     max_tool_rounds: int = 8
     log_level: str = "INFO"
     timezone: str = "UTC"
@@ -44,10 +47,24 @@ def get_settings() -> Settings:
     return Settings()
 
 
-def load_assistant_config(path: Path) -> dict[str, Any]:
-    if not path.exists():
-        example = path.with_name(path.stem + ".example" + path.suffix)
-        logging.getLogger(__name__).warning("assistant_config_missing", extra={"path": str(path), "using": str(example)})
-        path = example
-    with path.open(encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+# Placeholders no YAML: ${NOME} ou ${NOME:-padrão}. Os valores vêm de config/pessoal.env,
+# arquivo só com dados pessoais, fora do Git (modelo em config/pessoal.example.env).
+_PLACEHOLDER = re.compile(r"\$\{([A-Z0-9_]+)(?::-([^}]*))?\}")
+
+
+def expand_placeholders(text: str, values: Mapping[str, str]) -> str:
+    def repl(m: re.Match) -> str:
+        name, default = m.group(1), m.group(2)
+        if values.get(name):
+            return values[name]
+        if default is not None:
+            return default
+        raise ValueError(f"Placeholder ${{{name}}} sem valor: defina {name} em config/pessoal.env")
+
+    return _PLACEHOLDER.sub(repl, text)
+
+
+def load_assistant_config(path: Path, personal_file: Path = Path("config/pessoal.env")) -> dict[str, Any]:
+    values = {k: v for k, v in dotenv_values(personal_file).items() if v} if personal_file.exists() else {}
+    text = expand_placeholders(path.read_text(encoding="utf-8"), values)
+    return yaml.safe_load(text) or {}

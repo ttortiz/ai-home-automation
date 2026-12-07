@@ -21,7 +21,7 @@ Decisões que tomei sozinho na noite de 05/12 e o que depende de você. Tudo aqu
 | 3 | Fallback automático do lado do servidor ligado | Se o modelo recusar um pedido por política, a API tenta outro modelo na mesma chamada | `LLM_USE_FALLBACKS=false` |
 | 4 | Tabelas criadas no startup, sem Alembic por enquanto | Menos peças na v1; não há dados a migrar ainda | Adicionar Alembic na primeira mudança de schema |
 | 5 | API protegida por um token compartilhado (`API_TOKEN`) no header `X-API-Key` | Simples e suficiente na rede local | Trocar por login quando houver acesso remoto |
-| 6 | Pessoas e canais cadastrados em `config/assistente.yaml`, fora do Git | Identidade desde o início, sem dados pessoais no repositório; qualquer outro é recusado com 403 | Adicionar pessoas e canais no YAML |
+| 6 | Pessoas e canais cadastrados em `config/assistente.yaml`, com nomes vindos de `config/pessoal.env` (fora do Git) por placeholder | Identidade desde o início, sem dados pessoais no repositório; qualquer outro é recusado com 403 | Adicionar pessoas e canais no YAML |
 | 7 | Uma sessão MCP por pedido | Simples; reaproveitar conexão só se a latência incomodar | Manter a sessão aberta entre pedidos |
 | 8 | SDKs atuais: `anthropic` 2.x e `mcp` 2.x | São as versões publicadas hoje; a API do MCP mudou nomes na 2.x | Fixar versões menores no `pyproject.toml` |
 | 9 | Porta 8000 no servidor, só na rede local | Sem exposição à internet, como o documento de visão pede | `--port` no Dockerfile |

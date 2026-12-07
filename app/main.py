@@ -62,7 +62,7 @@ def build_orchestrator(settings: Settings, db: Database, config: dict) -> Orches
 async def lifespan(app: FastAPI):
     settings = get_settings()
     setup_logging(settings.log_level)
-    config = load_assistant_config(settings.assistant_config)
+    config = load_assistant_config(settings.assistant_config, settings.personal_file)
     db = Database(settings.database_url)
     await db.create_all()
     await db.seed_users(config.get("usuarios", []))
