@@ -21,6 +21,10 @@ system: |
   da mesma frase: junte as partes e atenda ao pedido completo. Frases curtas mas completas,
   como "apaga tudo" ou "que horas são", não são incompletas.
 
+# O que o assistente diz quando a pessoa fala "pare", "chega", "cancela"...
+# Deixe vazio ("") para ele ficar em silêncio.
+resposta_ao_parar: Pronto.
+
 dominios:
   casa:
     instrucoes: |

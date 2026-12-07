@@ -330,6 +330,15 @@ async def test_stop_returns_silence_without_llm(db):
         assert await s.scalar(select(func.count()).select_from(Message)) == 0
 
 
+async def test_stop_can_answer_with_short_ack(db):
+    llm = ScriptedLLM([])
+    config = {**CONFIG, "resposta_ao_parar": "Pronto."}
+    orch = Orchestrator(db, llm, lambda: [FakeCasa()], config, max_rounds=4, today=lambda: date(2026, 12, 6))
+    reply = await orch.handle(InboundMessage(channel="web", external_user_id="thiago", text="chega"))
+    assert (reply.text, reply.silencio) == ("Pronto.", False)
+    assert llm.seen == []
+
+
 async def test_cut_off_asks_to_continue_then_joins(db):
     casa = FakeCasa()
     llm = ScriptedLLM([tool_turn(), text_turn("Apaguei a luz da sala.")])

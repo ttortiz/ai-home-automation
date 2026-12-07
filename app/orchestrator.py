@@ -79,9 +79,11 @@ class Orchestrator:
 
             if is_stop(msg.text):
                 # Nada vai para o histórico: é como se a frase não tivesse sido dita.
+                # Com `resposta_ao_parar` vazio, o canal fica em silêncio.
                 await db.commit()
                 log.info("stop_command", extra={"session_id": chat.id})
-                return Reply(session_id=chat.id, text="", silencio=True)
+                ack = (self.config.get("resposta_ao_parar") or "").strip()
+                return Reply(session_id=chat.id, text=ack, silencio=not ack)
 
             rows = await db.scalars(select(Message).where(Message.session_id == chat.id).order_by(Message.id))
             history: list[dict[str, Any]] = [{"role": m.role, "content": m.content} for m in rows]
