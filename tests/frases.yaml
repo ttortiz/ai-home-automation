@@ -31,3 +31,9 @@
   espera: usa o histórico da sessão
 - texto: Me conta uma piada curta.
   espera: responde sem chamar tools
+- texto: Quanto é 15 por cento de 230?
+  espera: responde direto, sem chamar o agente de pesquisa
+- texto: Quem ganhou o último jogo do Corinthians?
+  espera: chama pesquisa__perguntar e resume em uma frase
+- texto: A farmácia aqui perto abre domingo?
+  espera: pesquisa ou pergunta qual farmácia e bairro; não inventa horário

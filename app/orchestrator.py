@@ -1,4 +1,9 @@
-"""Orquestrador: um laço de LLM com as tools de todos os domínios ativos."""
+"""Orquestrador: o agente de entrada.
+
+Um laço de LLM (modelo rápido) com as tools de todos os domínios ativos. Pedidos da
+casa se resolvem direto pelas tools do HA; agentes especialistas, como o de
+pesquisa, também aparecem como tools e só são acionados quando o pedido sai da casa.
+"""
 
 import asyncio
 import logging
@@ -44,6 +49,19 @@ class Orchestrator:
         self._tool_cache: dict[str, list] = {}
 
     async def handle(self, msg: InboundMessage) -> Reply:
+        start = time.monotonic()
+        reply = await self._handle(msg)
+        log.info(
+            "request_done",
+            extra={
+                "session_id": reply.session_id,
+                "duration_ms": int((time.monotonic() - start) * 1000),
+                "tools": [a.tool for a in reply.actions],
+            },
+        )
+        return reply
+
+    async def _handle(self, msg: InboundMessage) -> Reply:
         async with self.db.sessionmaker() as db:
             user_id = await resolve_user(db, msg.channel, msg.external_user_id)
             if user_id is None:
@@ -156,6 +174,18 @@ class Orchestrator:
             except Exception as e:
                 result = ToolResult(text=f"Erro inesperado: {e}", is_error=True)
         ms = int((time.monotonic() - start) * 1000)
+        if result.usage:
+            log.info(
+                "specialist_usage",
+                extra={
+                    "session_id": ctx.session_id,
+                    "domain": provider.name if provider else "?",
+                    "models": sorted({u.model for u in result.usage}),
+                    "input_tokens": sum(u.input_tokens for u in result.usage),
+                    "output_tokens": sum(u.output_tokens for u in result.usage),
+                    "cost_usd": round(sum(self._cost(u) for u in result.usage), 6),
+                },
+            )
         entry = ActionLog(
             domain=provider.name if provider else "?",
             tool=call.name,

@@ -44,6 +44,9 @@ class ToolSpec(BaseModel):
 class ToolResult:
     text: str
     is_error: bool = False
+    # Chamadas de LLM feitas por um agente especialista para produzir o resultado,
+    # para o custo entrar na conta do pedido.
+    usage: list["LLMResponse"] = field(default_factory=list)
 
 
 @dataclass
@@ -54,7 +57,7 @@ class Context:
 
 
 class ToolProvider(Protocol):
-    """Um domínio de tools. Hoje só existe a casa."""
+    """Um domínio de tools: a casa (MCP do HA) ou um agente especialista."""
 
     name: str
     instructions: str

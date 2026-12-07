@@ -188,3 +188,96 @@ async def test_tools_stay_declared_when_domain_drops(db):
     # O histórico tem tool_use da casa, então as tools continuam declaradas.
     assert [t.name for t in llm.seen[2]["tools"]] == ["casa__HassTurnOff"]
     assert "indisponível" in llm.seen[2]["system"]
+
+
+# --- Agente de pesquisa como tool do agente de entrada ---
+
+from app.agents.pesquisa import TOOL_NAME, WEB_SEARCH, PesquisaAgent  # noqa: E402
+
+
+def research_turn(call_id="p1", pergunta="Quem ganhou o jogo do Palmeiras ontem?"):
+    return LLMResponse(
+        content=[{"type": "tool_use", "id": call_id, "name": TOOL_NAME, "input": {"pergunta": pergunta}}],
+        stop_reason="tool_use",
+        text="",
+        tool_calls=[ToolCall(id=call_id, name=TOOL_NAME, arguments={"pergunta": pergunta})],
+        model="fake",
+    )
+
+
+async def test_entry_agent_answers_home_in_one_call_without_specialist(db):
+    casa = FakeCasa()
+    specialist = ScriptedLLM([])  # nunca deve ser chamado
+    llm = ScriptedLLM([tool_turn(), text_turn()])
+    orch = Orchestrator(
+        db, llm, lambda: [casa, PesquisaAgent(specialist)], CONFIG, max_rounds=4, today=lambda: date(2026, 12, 6)
+    )
+    await orch.handle(InboundMessage(channel="web", external_user_id="thiago", text="apaga a luz da sala"))
+    assert specialist.seen == []
+    # Tools da casa primeiro, especialista depois: ordem estável para o cache.
+    assert [t.name for t in llm.seen[0]["tools"]] == ["casa__HassTurnOff", TOOL_NAME]
+    assert "pesquisa__perguntar" in llm.seen[0]["system"]
+
+
+async def test_entry_agent_delegates_to_research_specialist(db, caplog):
+    pause = LLMResponse(
+        content=[{"type": "server_tool_use", "id": "s1", "name": "web_search", "input": {"query": "palmeiras"}}],
+        stop_reason="pause_turn", text="", model="fake", input_tokens=500,
+    )
+    specialist = ScriptedLLM([pause, text_turn("O Palmeiras venceu por 2 a 1.")])
+    llm = ScriptedLLM([research_turn(), text_turn("O Palmeiras venceu por 2 a 1.")])
+    orch = Orchestrator(
+        db, llm, lambda: [FakeCasa(), PesquisaAgent(specialist)], CONFIG, max_rounds=4, today=lambda: date(2026, 12, 6)
+    )
+    caplog.set_level("INFO")
+    reply = await orch.handle(InboundMessage(channel="web", external_user_id="thiago", text="quem ganhou o jogo ontem?"))
+
+    assert reply.text == "O Palmeiras venceu por 2 a 1."
+    assert [(a.domain, a.tool, a.status) for a in reply.actions] == [("pesquisa", TOOL_NAME, "ok")]
+    # O especialista recebe só a pergunta, sem tools de domínio, e continua após pause_turn.
+    assert specialist.seen[0]["tools"] == []
+    assert specialist.seen[0]["messages"][0]["content"][0]["text"] == "Quem ganhou o jogo do Palmeiras ontem?"
+    assert specialist.seen[1]["messages"][1]["role"] == "assistant"
+    # A resposta do especialista volta ao agente de entrada como tool_result.
+    assert llm.seen[1]["messages"][2]["content"][0]["content"] == "O Palmeiras venceu por 2 a 1."
+    usage = [r for r in caplog.records if r.msg == "specialist_usage"]
+    assert usage and usage[0].input_tokens == 500
+
+
+async def test_research_specialist_error_is_tool_error():
+    agent = PesquisaAgent(ScriptedLLM([LLMError("Sem conexão com a API do Claude.")]))
+    ctx = Context(user_id=1, session_id="s", channel="web")
+    result = await agent.call(TOOL_NAME, {"pergunta": "previsão de chuva em SP"}, ctx)
+    assert result.is_error and "Sem conexão" in result.text
+    empty = await agent.call(TOOL_NAME, {"pergunta": " "}, ctx)
+    assert empty.is_error
+
+
+class _CaptureClient:
+    """Imita client.beta.messages.create e guarda os kwargs."""
+
+    def __init__(self):
+        self.kwargs = None
+        self.beta = self
+        self.messages = self
+
+    async def create(self, **kwargs):
+        from anthropic.types.beta import BetaMessage
+
+        self.kwargs = kwargs
+        return BetaMessage.model_validate({
+            "id": "m", "type": "message", "role": "assistant", "model": kwargs["model"],
+            "content": [{"type": "text", "text": "ok"}], "stop_reason": "end_turn", "stop_sequence": None,
+            "usage": {"input_tokens": 1, "output_tokens": 1},
+        })
+
+
+async def test_server_tools_go_after_domain_tools_and_haiku_skips_fallbacks():
+    client = _CaptureClient()
+    llm = AnthropicLLM(model="claude-haiku-5-5", server_tools=[WEB_SEARCH], client=client)
+    spec = ToolSpec(name="casa__X", description="x", input_schema={"type": "object"})
+    await llm.complete("s", [{"role": "user", "content": "oi"}], [spec])
+    assert [t["name"] for t in client.kwargs["tools"]] == ["casa__X", "web_search"]
+    assert "fallbacks" not in client.kwargs and "betas" not in client.kwargs
+    assert client.kwargs["cache_control"] == {"type": "ephemeral"}
+    assert AnthropicLLM(model="claude-sonnet-5-5").use_fallbacks is True

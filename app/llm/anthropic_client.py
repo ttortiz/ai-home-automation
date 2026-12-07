@@ -45,6 +45,7 @@ class AnthropicLLM:
         effort: str = "low",
         max_tokens: int = 16000,
         use_fallbacks: bool = True,
+        server_tools: list[dict[str, Any]] | None = None,
         client: anthropic.AsyncAnthropic | None = None,
     ) -> None:
         # Criado no primeiro uso: sem credencial o serviço ainda sobe e responde
@@ -53,7 +54,11 @@ class AnthropicLLM:
         self.model = model
         self.effort = effort
         self.max_tokens = max_tokens
-        self.use_fallbacks = use_fallbacks
+        # O Haiku não tem fallback do lado do servidor: o parâmetro seria recusado.
+        self.use_fallbacks = use_fallbacks and not model.startswith("claude-haiku")
+        # Tools executadas pela própria Anthropic (ex.: web search), sempre depois
+        # das tools dos domínios para não mudar o prefixo do cache.
+        self.server_tools = list(server_tools or [])
 
     async def complete(
         self, system: str, messages: list[dict[str, Any]], tools: list[ToolSpec]
@@ -63,7 +68,7 @@ class AnthropicLLM:
             "max_tokens": self.max_tokens,
             "system": system,
             "messages": messages,
-            "tools": [t.model_dump() for t in tools],
+            "tools": [t.model_dump() for t in tools] + self.server_tools,
             "output_config": {"effort": self.effort},
             "cache_control": {"type": "ephemeral"},
         }

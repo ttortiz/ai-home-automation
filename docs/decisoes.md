@@ -2,6 +2,18 @@
 
 Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [documento de visão](visao.md).
 
+## 2026-12-07: Agente de entrada rápido com especialistas como tools
+
+Decidido com o Thiago, por custo e tempo de resposta. Um roteador LLM seguido de um agente colocaria duas chamadas em sequência em todo pedido, inclusive nos comandos da casa, que são a maioria.
+
+1. **O orquestrador é o agente de entrada.** Modelo rápido (`claude-haiku-5-5`, esforço `low`) com as tools do HA. Pedidos da casa se resolvem direto, sem passar por outro agente.
+2. **Prompt de assistente geral que também controla a casa**, para não responder "só sei falar da casa".
+3. **Especialistas como tools.** O primeiro é o agente de pesquisa (`claude-sonnet-5-5` com busca na web), chamado pela tool `pesquisa__perguntar` só quando o pedido precisa de informação atual. Cada chamada é uma conversa nova; o agente de entrada passa o contexto na pergunta. O custo dele vai para o log (`specialist_usage`).
+4. **Cache de prompt** automático, com a lista de tools em ordem fixa (casa, depois especialistas) para o prefixo não mudar entre pedidos.
+5. **Fica para depois:** o atalho de intents locais do HA ("preferir tratar comandos localmente"), porque o Thiago não confia nele; e o streaming da resposta até o TTS, que exige mudar a API e a integração do HA. O log `request_done` mede o tempo de cada pedido para comparar.
+
+Substitui o item 1 de 2026-11-29 ("sem agentes separados na v1").
+
 ## 2026-12-05: Primeira versão do orquestrador
 
 Claude (Anthropic) como provedor de LLM, escolhido pelo Thiago. As demais decisões desta versão, tomadas sem revisão e reversíveis, estão em [revisar.md](revisar.md).
