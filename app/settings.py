@@ -20,13 +20,22 @@ class Settings(BaseSettings):
     ha_token: str = ""
 
     # Claude. A chave pode vir de ANTHROPIC_API_KEY, lida pelo próprio SDK.
-    llm_model: str = "claude-sonnet-5-5"
+    # Agente de entrada: modelo rápido, porque atende os comandos da casa por voz.
+    llm_model: str = "claude-haiku-5-5"
     llm_effort: str = "low"
     llm_max_tokens: int = 16000
-    llm_use_fallbacks: bool = True
+    llm_use_fallbacks: bool = True  # ignorado no Haiku, que não tem fallback
+
+    # Agente de pesquisa (web search), acionado pelo agente de entrada como tool.
+    pesquisa_enabled: bool = True
+    pesquisa_model: str = "claude-sonnet-5-5"
+    pesquisa_effort: str = "low"
 
     # Acesso à API: token compartilhado enviado no header X-API-Key.
     api_token: str = ""
+
+    # Versão do código em execução, gravada na imagem pelo scripts/deploy.sh.
+    app_version: str = "desconhecida"
 
     assistant_config: Path = Path("config/assistente.yaml")
     max_tool_rounds: int = 8

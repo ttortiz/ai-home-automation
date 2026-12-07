@@ -3,7 +3,11 @@
 # dá para voltar à rede padrão (ver docs/decisoes.md).
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        # Preenchida pelo scripts/deploy.sh com o commit e a data dele.
+        APP_VERSION: ${APP_VERSION:-desconhecida}
     network_mode: host
     env_file: .env
     environment:

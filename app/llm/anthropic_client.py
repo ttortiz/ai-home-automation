@@ -11,6 +11,11 @@ from app.contracts import LLMResponse, ToolCall, ToolResult, ToolSpec
 log = logging.getLogger(__name__)
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+# Blocos de thinking ficam presos ao system prompt e às tools de quando foram
+# gerados. O nosso prompt muda (data, versão, domínio fora do ar), então, em vez
+# de recusar a conversa com 400, a API descarta os blocos antigos e segue.
+THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01"
+THINKING = {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}}
 # Blocos que não podem ser reenviados quando aparecem antes de um bloco `fallback`.
 _DROP_BEFORE_FALLBACK = {"thinking", "redacted_thinking", "tool_use"}
 
@@ -45,6 +50,7 @@ class AnthropicLLM:
         effort: str = "low",
         max_tokens: int = 16000,
         use_fallbacks: bool = True,
+        server_tools: list[dict[str, Any]] | None = None,
         client: anthropic.AsyncAnthropic | None = None,
     ) -> None:
         # Criado no primeiro uso: sem credencial o serviço ainda sobe e responde
@@ -53,7 +59,11 @@ class AnthropicLLM:
         self.model = model
         self.effort = effort
         self.max_tokens = max_tokens
-        self.use_fallbacks = use_fallbacks
+        # O Haiku não tem fallback do lado do servidor: o parâmetro seria recusado.
+        self.use_fallbacks = use_fallbacks and not model.startswith("claude-haiku")
+        # Tools executadas pela própria Anthropic (ex.: web search), sempre depois
+        # das tools dos domínios para não mudar o prefixo do cache.
+        self.server_tools = list(server_tools or [])
 
     async def complete(
         self, system: str, messages: list[dict[str, Any]], tools: list[ToolSpec]
@@ -63,12 +73,14 @@ class AnthropicLLM:
             "max_tokens": self.max_tokens,
             "system": system,
             "messages": messages,
-            "tools": [t.model_dump() for t in tools],
+            "tools": [t.model_dump() for t in tools] + self.server_tools,
             "output_config": {"effort": self.effort},
+            "thinking": THINKING,
             "cache_control": {"type": "ephemeral"},
+            "betas": [THINKING_BINDING_BETA],
         }
         if self.use_fallbacks:
-            kwargs["betas"] = [FALLBACK_BETA]
+            kwargs["betas"].append(FALLBACK_BETA)
             kwargs["fallbacks"] = "default"
         try:
             if self._client is None:
@@ -97,6 +109,9 @@ class AnthropicLLM:
                 raise LLMError("Chave da API do Claude inválida ou ausente.") from e
             raise
 
+        dropped = getattr(resp, "input_transformations", None) or []
+        if dropped:
+            log.info("thinking_dropped", extra={"count": len(dropped), "model": resp.model})
         content = [b.model_dump(mode="json", exclude_none=True) for b in resp.content]
         text = "".join(b["text"] for b in content if b.get("type") == "text").strip()
         calls = [

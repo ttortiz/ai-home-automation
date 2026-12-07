@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 
+from app.agents.pesquisa import WEB_SEARCH, PesquisaAgent
 from app.contracts import InboundMessage, Reply
 from app.db import Database
 from app.domains.casa import CasaDomain, ha_reachable
@@ -46,15 +47,27 @@ def build_orchestrator(settings: Settings, db: Database, config: dict) -> Orches
         use_fallbacks=settings.llm_use_fallbacks,
     )
     casa_instructions = (config.get("dominios") or {}).get("casa", {}).get("instrucoes", "")
+    pesquisa_llm = AnthropicLLM(
+        model=settings.pesquisa_model,
+        effort=settings.pesquisa_effort,
+        max_tokens=settings.llm_max_tokens,
+        use_fallbacks=settings.llm_use_fallbacks,
+        server_tools=[WEB_SEARCH],
+    )
 
     def providers():
-        return [CasaDomain(settings.ha_mcp_url, settings.ha_token, casa_instructions)]
+        # Ordem fixa: a lista de tools faz parte do prefixo do cache.
+        items = [CasaDomain(settings.ha_mcp_url, settings.ha_token, casa_instructions)]
+        if settings.pesquisa_enabled:
+            items.append(PesquisaAgent(pesquisa_llm))
+        return items
 
     tz = ZoneInfo(settings.timezone)
     return Orchestrator(
         db, llm, providers, config,
         max_rounds=settings.max_tool_rounds,
         today=lambda: datetime.now(tz).date(),
+        version=settings.app_version,
     )
 
 
@@ -97,7 +110,9 @@ async def health():
         "ha_token_configurado": bool(s.ha_token),
         "llm_chave_configurada": bool(os.environ.get("ANTHROPIC_API_KEY")),
         "api_token_configurado": bool(s.api_token),
+        "versao": s.app_version,
         "modelo": s.llm_model,
+        "modelo_pesquisa": s.pesquisa_model if s.pesquisa_enabled else None,
     }
     status = "ok" if db_ok and ha["ok"] else "degradado"
     return {"status": status, **checks}

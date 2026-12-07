@@ -4,6 +4,16 @@ Orquestrador de IA para a casa e, depois, outras áreas do dia a dia.
 
 O Home Assistant é a fonte da verdade da casa e roda numa VM UTM no Mac mini. Este serviço recebe pedidos em linguagem natural, usa o Claude para decidir o que fazer e age na casa pelas tools que o MCP Server oficial do Home Assistant expõe, descobertas a cada pedido.
 
+## Arquitetura
+
+```
+pedido ─► agente de entrada (Haiku, rápido)
+            ├─ tools da casa (MCP do HA) ─► resolve na mesma chamada
+            └─ pesquisa__perguntar ─► agente de pesquisa (Sonnet + busca na web)
+```
+
+O agente de entrada é o orquestrador: um assistente geral que já tem as tools da casa. Comandos da casa, que são a maioria, custam uma chamada de modelo rápido. Especialistas entram como tools e só são acionados quando o pedido sai da casa e precisa de informação atual; aí há uma segunda chamada, num caso que tolera mais espera. Ver [decisões](docs/decisoes.md).
+
 ## Estado
 
 - **Agente de voz no próprio HA:** configuração manual, ver [guia de voz](docs/guia-voz.md).
@@ -16,9 +26,11 @@ Pré-requisitos: OrbStack e git.
 
 ```
 cp .env.example .env        # preencha ANTHROPIC_API_KEY, HA_TOKEN e API_TOKEN
-docker compose up -d --build
+./scripts/deploy.sh         # docker compose up -d --build, gravando a versão do commit
 curl http://localhost:8000/health
 ```
+
+Para conferir se a atualização entrou, pergunte ao assistente "qual é a sua versão?". Ele responde com o commit e a data; o `/health` mostra o mesmo em `versao`.
 
 Página de teste: `http://localhost:8000`. Cole o `API_TOKEN` em Configuração.
 
@@ -38,10 +50,11 @@ Os testes usam um LLM falso, SQLite e um servidor MCP local; não gastam API nem
 ```
 app/
   main.py               FastAPI: /health, /v1/messages, página de teste
-  orchestrator.py       laço LLM + tools, histórico, log de ações, custo
+  orchestrator.py       agente de entrada: laço LLM + tools, histórico, log de ações, custo
   contracts.py          InboundMessage, Reply, ToolProvider, LLMClient
   llm/anthropic_client.py
   domains/casa.py       tools do MCP do Home Assistant
+  agents/pesquisa.py    agente de pesquisa com busca na web, exposto como tool
   db.py                 users, identities, sessions, messages, actions
   channels/web/         página de teste
 custom_components/

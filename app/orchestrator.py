@@ -1,4 +1,9 @@
-"""Orquestrador: um laço de LLM com as tools de todos os domínios ativos."""
+"""Orquestrador: o agente de entrada.
+
+Um laço de LLM (modelo rápido) com as tools de todos os domínios ativos. Pedidos da
+casa se resolvem direto pelas tools do HA; agentes especialistas, como o de
+pesquisa, também aparecem como tools e só são acionados quando o pedido sai da casa.
+"""
 
 import asyncio
 import logging
@@ -12,6 +17,7 @@ from sqlalchemy import select
 from app.contracts import ActionLog, Context, InboundMessage, LLMClient, LLMResponse, Reply, ToolCall, ToolProvider, ToolResult
 from app.db import Action, ChatSession, Database, Message, resolve_user
 from app.llm.anthropic_client import LLMError
+from app.turns import CONTINUE_TEXT, is_cut_off, is_stop
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +37,7 @@ class Orchestrator:
         config: dict[str, Any],
         max_rounds: int = 8,
         today: Callable[[], date] = date.today,
+        version: str = "",
     ) -> None:
         self.db = db
         self.llm = llm
@@ -38,12 +45,26 @@ class Orchestrator:
         self.config = config
         self.max_rounds = max_rounds
         self.today = today
+        self.version = version
         # Últimas tools vistas por domínio. Se um domínio cair no meio de uma
         # conversa, o histórico ainda tem tool_use dele e a API exige que essas
         # tools continuem declaradas; as chamadas então voltam com erro.
         self._tool_cache: dict[str, list] = {}
 
     async def handle(self, msg: InboundMessage) -> Reply:
+        start = time.monotonic()
+        reply = await self._handle(msg)
+        log.info(
+            "request_done",
+            extra={
+                "session_id": reply.session_id,
+                "duration_ms": int((time.monotonic() - start) * 1000),
+                "tools": [a.tool for a in reply.actions],
+            },
+        )
+        return reply
+
+    async def _handle(self, msg: InboundMessage) -> Reply:
         async with self.db.sessionmaker() as db:
             user_id = await resolve_user(db, msg.channel, msg.external_user_id)
             if user_id is None:
@@ -56,12 +77,26 @@ class Orchestrator:
                 await db.flush()
             ctx = Context(user_id=user_id, session_id=chat.id, channel=msg.channel)
 
+            if is_stop(msg.text):
+                # Nada vai para o histórico: é como se a frase não tivesse sido dita.
+                await db.commit()
+                log.info("stop_command", extra={"session_id": chat.id})
+                return Reply(session_id=chat.id, text="", silencio=True)
+
             rows = await db.scalars(select(Message).where(Message.session_id == chat.id).order_by(Message.id))
             history: list[dict[str, Any]] = [{"role": m.role, "content": m.content} for m in rows]
             user_msg = {"role": "user", "content": [{"type": "text", "text": msg.text}]}
             history.append(user_msg)
             db.add(Message(session_id=chat.id, role="user", content=user_msg["content"]))
             await db.commit()
+
+            if is_cut_off(msg.text):
+                # Frase cortada: pede o resto sem gastar uma chamada ao LLM. O pedaço
+                # seguinte chega nesta mesma conversa e o LLM junta as partes.
+                db.add(Message(session_id=chat.id, role="assistant", content=[{"type": "text", "text": CONTINUE_TEXT}]))
+                await db.commit()
+                log.info("cut_off", extra={"session_id": chat.id})
+                return Reply(session_id=chat.id, text=CONTINUE_TEXT)
 
             actions: list[ActionLog] = []
             async with AsyncExitStack() as stack:
@@ -98,6 +133,11 @@ class Orchestrator:
     def _system_prompt(self, notes: list[str]) -> str:
         d = self.today()
         parts = [self.config.get("system", "").strip(), *notes]
+        if self.version:
+            parts.append(
+                f"Sua versão (do orquestrador) é: {self.version}. Se perguntarem qual é a sua "
+                "versão, diga exatamente essa versão, falando a data por extenso."
+            )
         parts.append(f"Hoje é {WEEKDAYS[d.weekday()]}, {d.isoformat()}.")
         return "\n\n".join(p for p in parts if p)
 
@@ -156,6 +196,18 @@ class Orchestrator:
             except Exception as e:
                 result = ToolResult(text=f"Erro inesperado: {e}", is_error=True)
         ms = int((time.monotonic() - start) * 1000)
+        if result.usage:
+            log.info(
+                "specialist_usage",
+                extra={
+                    "session_id": ctx.session_id,
+                    "domain": provider.name if provider else "?",
+                    "models": sorted({u.model for u in result.usage}),
+                    "input_tokens": sum(u.input_tokens for u in result.usage),
+                    "output_tokens": sum(u.output_tokens for u in result.usage),
+                    "cost_usd": round(sum(self._cost(u) for u in result.usage), 6),
+                },
+            )
         entry = ActionLog(
             domain=provider.name if provider else "?",
             tool=call.name,

@@ -2,6 +2,25 @@
 
 Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [documento de visão](visao.md).
 
+## 2026-12-07: Fluidez da conversa por voz
+
+Pedido do Thiago: o assistente começava a responder quando ele ainda estava pensando, e aumentar a espera do fim de fala pioraria a conversa.
+
+1. **Frase cortada vira "Pode continuar?".** Se a frase termina numa palavra que não fecha frase (artigo, preposição, conjunção: "liga a luz do"), o orquestrador responde "Pode continuar?" sem chamar o LLM, e o BOX volta a ouvir porque a resposta é uma pergunta. O pedaço seguinte chega na mesma conversa e o LLM junta as partes. Casos mais sutis ficam com o LLM, instruído no prompt. A detecção de fim de fala do BOX continua no padrão.
+2. **Comando de parar.** "Pare", "chega", "cancela", "esquece" e parecidos, como frase inteira, fazem o orquestrador devolver `silencio: true` sem chamar o LLM e sem gravar no histórico. A integração do HA (0.2.0) devolve uma resposta sem fala, e o pipeline do HA pula o TTS.
+
+## 2026-12-07: Agente de entrada rápido com especialistas como tools
+
+Decidido com o Thiago, por custo e tempo de resposta. Um roteador LLM seguido de um agente colocaria duas chamadas em sequência em todo pedido, inclusive nos comandos da casa, que são a maioria.
+
+1. **O orquestrador é o agente de entrada.** Modelo rápido (`claude-haiku-5-5`, esforço `low`) com as tools do HA. Pedidos da casa se resolvem direto, sem passar por outro agente.
+2. **Prompt de assistente geral que também controla a casa**, para não responder "só sei falar da casa".
+3. **Especialistas como tools.** O primeiro é o agente de pesquisa (`claude-sonnet-5-5` com busca na web), chamado pela tool `pesquisa__perguntar` só quando o pedido precisa de informação atual. Cada chamada é uma conversa nova; o agente de entrada passa o contexto na pergunta. O custo dele vai para o log (`specialist_usage`).
+4. **Cache de prompt** automático, com a lista de tools em ordem fixa (casa, depois especialistas) para o prefixo não mudar entre pedidos.
+5. **Fica para depois:** o atalho de intents locais do HA ("preferir tratar comandos localmente"), porque o Thiago não confia nele; e o streaming da resposta até o TTS, que exige mudar a API e a integração do HA. O log `request_done` mede o tempo de cada pedido para comparar.
+
+Substitui o item 1 de 2026-11-29 ("sem agentes separados na v1").
+
 ## 2026-12-05: Primeira versão do orquestrador
 
 Claude (Anthropic) como provedor de LLM, escolhido pelo Thiago. As demais decisões desta versão, tomadas sem revisão e reversíveis, estão em [revisar.md](revisar.md).
