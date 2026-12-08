@@ -168,9 +168,6 @@ class TelegramChannel:
             await self.api.enviar(chat_id, f"Oi, {pessoa.nome}! Pode falar.")
             return
 
-        # A identidade nasce do pessoal.yaml, então incluir alguém não exige reiniciar.
-        await self.db.seed_users([{"name": pessoa.nome, "identities": [{"channel": CANAL, "external_id": str(user_id)}]}])
-
         agora = time.monotonic()
         s = self.sessoes.get(chat_id)
         sessao = s.id if s and agora - s.ultima < self.sessao_s else None

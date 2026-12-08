@@ -2,6 +2,15 @@
 
 Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [documento de visão](visao.md).
 
+## 2026-12-08: Dados pessoais só no pessoal.yaml
+
+Pedido da Leila, refazendo a ideia do PR 4 (fechado) sobre o `pessoal.yaml`, em vez de um `pessoal.env`.
+
+1. **Quem mora na casa sai do `config/assistente.yaml`.** O prompt fala em "pessoas da casa" e o orquestrador acrescenta os nomes do `pessoal.yaml`. O usuário da página de teste é o campo `web` de cada pessoa; o do Telegram, o campo `telegram`. Quando o arquivo muda, as identidades novas entram no banco sem reiniciar.
+2. **Sem endereços da casa no código.** O `HA_URL` tem um padrão genérico; o real fica no `.env`. A integração do HA não sugere mais um IP.
+3. **Integração do HA 0.6.0:** passo Reconfigurar (troca endereço, token ou identidade sem apagar a integração) e uma única entrada.
+4. **Fica como estava:** `network_mode: host`, porque o HA continua só com IPv6. O histórico em `docs/` continua citando quem pediu cada coisa.
+
 ## 2026-12-08: Telegram para conversar e notificar
 
 Pedido da Leila: conversar com os agentes quando estiver fora de casa e receber notificações no celular. O app Companion do HA só notificaria; o Telegram faz as duas coisas.

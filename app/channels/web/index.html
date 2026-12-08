@@ -24,7 +24,7 @@
 <details>
   <summary>Configuração</summary>
   <p><label>Token da API <input id="token" type="password" size="30"></label></p>
-  <p><label>Usuário <input id="user" type="text" value="thiago" size="12"></label>
+  <p><label>Usuário <input id="user" type="text" value="" size="12" placeholder="o web do pessoal.yaml"></label>
      <button id="nova" type="button">Nova conversa</button></p>
 </details>
 <div id="log"></div>
@@ -36,6 +36,8 @@
 const $ = (id) => document.getElementById(id);
 $("token").value = localStorage.getItem("token") || "";
 $("token").onchange = () => localStorage.setItem("token", $("token").value);
+$("user").value = localStorage.getItem("user") || "";
+$("user").onchange = () => localStorage.setItem("user", $("user").value);
 let sessionId = localStorage.getItem("session") || null;
 $("nova").onclick = () => { sessionId = null; localStorage.removeItem("session"); $("log").innerHTML = ""; };
 

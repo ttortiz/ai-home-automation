@@ -2,6 +2,9 @@
 # Copie para config/pessoal.yaml (que fica fora do Git) e preencha.
 # O orquestrador relê o arquivo quando ele muda; não precisa reiniciar.
 #
+# Este arquivo diz quem mora na casa: os nomes vão para o assistente, e cada pessoa
+# pode falar com ele pela página de teste (web) e pelo Telegram.
+#
 # Como funciona: o orquestrador descobre quem está pedindo (pela voz, ou pelo
 # usuário do canal na página de teste) e oferece ao assistente só as integrações
 # dessa pessoa, mais as compartilhadas. "Quais são os meus compromissos?" olha a
@@ -18,6 +21,8 @@ pessoas:
     # Opcional: ID numérico do Telegram. Quem tem pode conversar com o bot e recebe
     # notificações nele. Para descobrir, mande qualquer mensagem ao bot: ele responde o ID.
     telegram: 111111111
+    # Opcional: usuário para a página de teste (campo "Usuário" em Configuração).
+    web: thiago
     # Opcional: o que o assistente deve saber sobre a pessoa.
     instrucoes: |
       Prefere respostas bem curtas. Trabalha de casa às segundas e sextas.

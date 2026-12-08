@@ -59,6 +59,7 @@ class Orchestrator:
         # conversa, o histórico ainda tem tool_use dele e a API exige que essas
         # tools continuem declaradas; as chamadas então voltam com erro.
         self._tool_cache: dict[str, list] = {}
+        self._pessoal_versao: float | None = None
 
     async def handle(
         self, msg: InboundMessage, on_text: Callable[[str], Awaitable[None]] | None = None
@@ -78,7 +79,19 @@ class Orchestrator:
         )
         return reply
 
+    async def _sincronizar_pessoas(self) -> None:
+        """Quem mora na casa e por onde fala (web, Telegram) vem do pessoal.yaml, fora
+        do Git. Quando o arquivo muda, os usuários e identidades novos vão para o banco,
+        sem reiniciar. Identidades removidas do arquivo continuam no banco."""
+        if not self.pessoal:
+            return
+        versao = self.pessoal.versao
+        if versao is not None and versao != self._pessoal_versao:
+            await self.db.seed_users(self.pessoal.usuarios())
+            self._pessoal_versao = versao
+
     async def _handle(self, msg: InboundMessage, on_text=None) -> Reply:
+        await self._sincronizar_pessoas()
         async with self.db.sessionmaker() as db:
             user_id = await resolve_user(db, msg.channel, msg.external_user_id)
             if user_id is None:
@@ -198,7 +211,11 @@ class Orchestrator:
 
     def _system_prompt(self, notes: list[str]) -> str:
         d = self.today()
-        parts = [self.config.get("system", "").strip(), *notes]
+        parts = [self.config.get("system", "").strip()]
+        nomes = self.pessoal.nomes() if self.pessoal else []
+        if nomes:
+            parts.append("Moram na casa: " + ", ".join(nomes) + ".")
+        parts.extend(notes)
         if self.version:
             parts.append(
                 f"Sua versão (do orquestrador) é: {self.version}. Se perguntarem qual é a sua "

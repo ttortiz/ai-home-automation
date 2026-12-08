@@ -5,7 +5,16 @@
         "title": "Orquestrador de IA",
         "description": "Endereço do orquestrador no Mac mini (IP da rede local, porta 8000), o API_TOKEN do .env e a identidade com que o HA fala com ele.",
         "data": {
-          "url": "Endereço (ex.: http://192.168.0.10:8000)",
+          "url": "Endereço (ex.: http://IP_DO_SERVIDOR:8000)",
+          "api_token": "API_TOKEN",
+          "external_user_id": "Identidade (canal ha)"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure orchestrator",
+        "description": "Endereço do orquestrador no Mac mini (IP da rede local, porta 8000), o API_TOKEN do .env e a identidade com que o HA fala com ele.",
+        "data": {
+          "url": "Endereço (ex.: http://IP_DO_SERVIDOR:8000)",
           "api_token": "API_TOKEN",
           "external_user_id": "Identidade (canal ha)"
         }
@@ -17,7 +26,8 @@
       "unknown": "Erro inesperado ao testar o orquestrador. Veja o log dele."
     },
     "abort": {
-      "already_configured": "Esse orquestrador já está configurado."
+      "already_configured": "Esse orquestrador já está configurado.",
+      "reconfigure_successful": "Orchestrator updated."
     }
   },
   "options": {
