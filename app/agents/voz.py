@@ -59,6 +59,11 @@ class VozClient:
             r.raise_for_status()
             return r.json()["amostras"]
 
+    async def renomear(self, pessoa: str, nome: str) -> None:
+        async with httpx2.AsyncClient(timeout=self.timeout) as c:
+            r = await c.post(f"{self.url}/v1/pessoas/{pessoa}/renomear", params={"nome": nome}, headers=self.headers)
+            r.raise_for_status()
+
     async def pessoas(self) -> list[dict]:
         async with httpx2.AsyncClient(timeout=self.timeout) as c:
             r = await c.get(f"{self.url}/v1/pessoas", headers=self.headers)
@@ -156,7 +161,9 @@ class VozDomain:
         "cadastrar uma pessoa nova (ou recadastrar, ou melhorar o reconhecimento de alguém), "
         "pergunte o nome da pessoa se ainda não souber e chame voz__cadastrar_voz. O sistema "
         "conduz as frases sozinho a partir daí. Para saber quem já está cadastrado, use "
-        "voz__pessoas_cadastradas."
+        "voz__pessoas_cadastradas. Se o nome de alguém estiver errado (por exemplo, a grafia), "
+        "corrija com voz__corrigir_nome. A transcrição pode errar a grafia de nomes: ao começar "
+        "um cadastro, diga o nome como entendeu para a pessoa poder corrigir depois."
     )
 
     def __init__(self, cadastro: CadastroVoz) -> None:
@@ -187,6 +194,19 @@ class VozDomain:
                 },
             ),
             ToolSpec(
+                name="voz__corrigir_nome",
+                description="Corrige o nome de uma pessoa já cadastrada (por exemplo, Tiago para Thiago). As amostras de voz continuam.",
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "nome_atual": {"type": "string", "description": "Nome como está cadastrado hoje."},
+                        "nome_correto": {"type": "string", "description": "Nome com a grafia certa."},
+                    },
+                    "required": ["nome_atual", "nome_correto"],
+                    "additionalProperties": False,
+                },
+            ),
+            ToolSpec(
                 name="voz__pessoas_cadastradas",
                 description="Lista quem tem a voz cadastrada e quantas amostras cada um tem.",
                 input_schema={"type": "object", "properties": {}, "additionalProperties": False},
@@ -202,6 +222,20 @@ class VozDomain:
             if not pessoas:
                 return ToolResult(text="Ninguém cadastrado ainda.")
             return ToolResult(text="; ".join(f"{p['nome']}: {p['amostras']} amostras" for p in pessoas))
+        if name == "voz__corrigir_nome":
+            atual, correto = str(args.get("nome_atual") or ""), str(args.get("nome_correto") or "").strip()
+            if not slug(correto):
+                return ToolResult(text="Falta o nome correto.", is_error=True)
+            try:
+                pessoas = await self.cadastro.cliente.pessoas()
+                alvo = next((p for p in pessoas if p["id"] == slug(atual) or p["nome"].lower() == atual.strip().lower()), None)
+                if alvo is None:
+                    nomes = ", ".join(p["nome"] for p in pessoas) or "ninguém"
+                    return ToolResult(text=f"Não achei {atual}. Cadastrados: {nomes}.", is_error=True)
+                await self.cadastro.cliente.renomear(alvo["id"], correto)
+            except Exception as e:
+                return ToolResult(text=f"Serviço de voz indisponível: {type(e).__name__}", is_error=True)
+            return ToolResult(text=f"Nome corrigido: {alvo['nome']} agora é {correto}.")
         if name == "voz__cadastrar_voz":
             nome = str(args.get("nome") or "").strip()
             if not slug(nome):

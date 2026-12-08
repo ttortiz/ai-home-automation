@@ -106,7 +106,14 @@ class Orchestrator:
 
             rows = await db.scalars(select(Message).where(Message.session_id == chat.id).order_by(Message.id))
             history: list[dict[str, Any]] = [{"role": m.role, "content": m.content} for m in rows]
-            text = f"[Falando: {msg.falante}] {msg.text}" if msg.falante else msg.text
+            if msg.falante:
+                text = f"[Falando: {msg.falante}] {msg.text}"
+            elif msg.falante == "":
+                # A identificação rodou e não reconheceu: o LLM não pode deduzir quem é
+                # pelo histórico, onde outra pessoa pode ter falado antes.
+                text = f"[Falando: voz não reconhecida] {msg.text}"
+            else:
+                text = msg.text
             user_msg = {"role": "user", "content": [{"type": "text", "text": text}]}
             history.append(user_msg)
             db.add(Message(session_id=chat.id, role="user", content=user_msg["content"]))

@@ -101,3 +101,13 @@ def test_cadastro_sobrevive_a_reinicio(tmp_path):
         assert falar(c, 200)["nome"] == "Thiago"
         assert c.delete("/v1/pessoas/thiago", headers=TOK).status_code == 200
         assert falar(c, 200)["falante"] is None
+
+
+def test_renomear_mantem_amostras(client):
+    r = falar(client, 200)
+    client.post(f"/v1/pessoas/tiago/gravacoes/{r['clip']}?nome=Tiago", headers=TOK)
+    r = client.post("/v1/pessoas/tiago/renomear?nome=Thiago", headers=TOK)
+    assert r.json() == {"pessoa": "thiago", "nome": "Thiago"}
+    assert client.get("/v1/pessoas", headers=TOK).json() == [{"id": "thiago", "nome": "Thiago", "amostras": 1}]
+    assert falar(client, 200)["nome"] == "Thiago"
+    assert client.post("/v1/pessoas/ninguem/renomear?nome=X", headers=TOK).status_code == 404

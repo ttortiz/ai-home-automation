@@ -141,4 +141,5 @@ async def test_cadastro_de_voz_mantem_o_microfone_aberto(hass, aioclient_mock):
     r = await _falar_e_conversar(hass, entity, FakeCloud())
     assert r.continue_conversation is True
     assert aioclient_mock.mock_calls[-1][2]["voz_clip"] == "c9"
-    assert "falante" not in aioclient_mock.mock_calls[-1][2]
+    # Identificou e não reconheceu: vai vazio, para o orquestrador saber que não é ninguém conhecido.
+    assert aioclient_mock.mock_calls[-1][2]["falante"] == ""

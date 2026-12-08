@@ -116,3 +116,28 @@ async def test_cadastro_por_texto_nao_comeca(db):
 def test_slug():
     assert slug("Maria José") == "maria-jose"
     assert slug("  Léo  ") == "leo"
+
+
+async def test_voz_nao_reconhecida_vai_marcada(db):
+    llm = ScriptedLLM([text_turn("Não reconheci sua voz.")])
+    orq = await _orq(db, llm, FakeVoz())
+    await orq.handle(InboundMessage(channel="ha", external_user_id="casa", text="quem sou eu?", falante=""))
+    assert llm.seen[0]["messages"][-1]["content"][0]["text"] == "[Falando: voz não reconhecida] quem sou eu?"
+
+
+async def test_corrigir_nome():
+    class V(FakeVoz):
+        renomeados = []
+
+        async def pessoas(self):
+            return [{"id": "tiago", "nome": "Tiago", "amostras": 10}]
+
+        async def renomear(self, pessoa, nome):
+            self.renomeados.append((pessoa, nome))
+
+    v = V()
+    dom = VozDomain(CadastroVoz(v))
+    r = await dom.call("voz__corrigir_nome", {"nome_atual": "Tiago", "nome_correto": "Thiago"}, None)
+    assert not r.is_error and v.renomeados == [("tiago", "Thiago")]
+    r = await dom.call("voz__corrigir_nome", {"nome_atual": "Maria", "nome_correto": "Mari"}, None)
+    assert r.is_error and "Cadastrados: Tiago" in r.text

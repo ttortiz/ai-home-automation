@@ -24,6 +24,14 @@ def id_valido(pessoa: str) -> bool:
     return bool(_ID.match(pessoa))
 
 
+def slug(nome: str) -> str:
+    import unicodedata
+
+    t = unicodedata.normalize("NFKD", nome.lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "-", t).strip("-")[:40]
+
+
 class Perfis:
     def __init__(self, arquivo: Path) -> None:
         self.arquivo = arquivo
@@ -51,6 +59,22 @@ class Perfis:
             p["amostras"].append([round(float(x), 6) for x in normalizar(emb)])
             self._salvar()
             return len(p["amostras"])
+
+    def renomear(self, pessoa: str, nome: str) -> str:
+        """Troca o nome (e o identificador, que vem do nome). Devolve o novo id."""
+        novo = slug(nome)
+        if not id_valido(novo):
+            raise ValueError("Nome inválido.")
+        with self._lock:
+            p = self.pessoas.pop(pessoa)
+            p["nome"] = nome.strip()
+            if novo in self.pessoas:  # já existe: junta as amostras
+                self.pessoas[novo]["amostras"].extend(p["amostras"])
+                self.pessoas[novo]["nome"] = p["nome"]
+            else:
+                self.pessoas[novo] = p
+            self._salvar()
+        return novo
 
     def remover(self, pessoa: str) -> bool:
         with self._lock:

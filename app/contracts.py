@@ -15,6 +15,7 @@ class InboundMessage(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
     # Quem falou, quando o canal sabe (identificação de voz do HA). Não muda a
     # identidade nem a conversa: só avisa o assistente com quem ele está falando.
+    # "" quer dizer que a identificação rodou e não reconheceu a voz.
     falante: str | None = Field(default=None, max_length=60)
     # Gravação desta fala no serviço de voz, usada no cadastro de voz por conversa.
     voz_clip: str | None = Field(default=None, max_length=40)
