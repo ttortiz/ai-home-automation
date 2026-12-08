@@ -52,7 +52,7 @@ A voz é cadastrada pelo alto-falante, porque é o microfone dele que vai reconh
 Hoje a ficha tem:
 
 - **Sobre você:** o que o assistente deve saber (preferências, rotina). Vira o `instrucoes` da pessoa.
-- **Agenda (Google Agenda):** o endereço secreto iCal, com o passo a passo para achar. Vira o `agenda_ical`, e "o que eu tenho amanhã?" passa a funcionar. Só leitura. O bot apaga a mensagem com o endereço depois de guardar.
+- **Agenda (Google Agenda):** com o login do Google configurado ([guia](guia-google.md)), a pessoa faz login por um link e a agenda fica com leitura e escrita (`google_token`). Sem ele, o bot pede o endereço secreto iCal (`agenda_ical`), só leitura. Nos dois casos, o bot apaga a mensagem com o segredo depois de guardar.
 
 Cada resposta é gravada direto no `config/pessoal.yaml` (por isso a pasta `config` é montada com escrita), mantendo os comentários; a versão anterior fica em `pessoal.yaml.bak`.
 

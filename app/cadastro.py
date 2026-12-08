@@ -37,29 +37,33 @@ class Campo:
     chave: str
     titulo: str
     pergunta: str
-    # Recebe o texto e devolve o valor a gravar, ou levanta ValueError com a explicação.
-    validar: Callable[[str], Awaitable[Any]]
+    # Recebe o texto e o roteiro e devolve o valor a gravar, ou levanta ValueError.
+    validar: Callable[[str, "Roteiro"], Awaitable[Any]]
     sensivel: bool = False  # apagar a mensagem da pessoa depois de gravar
     mostrar_atual: bool = True
+    # Texto gerado na hora de perguntar (ex.: o link do login do Google).
+    preparar: Callable[["Roteiro"], str] | None = None
 
     def preenchido(self, p: Pessoa) -> bool:
+        if self.chave == "google_token":
+            return bool(p.google_token) or any(m.nome == "agenda" for m in p.mcp)
         if self.chave == "agenda_ical":
             return p.tem_agenda
         return bool(getattr(p, self.chave, None))
 
     def editavel(self, p: Pessoa) -> bool:
-        # Uma agenda por MCP (com login) não é trocada pelo Telegram.
-        return not (self.chave == "agenda_ical" and p.tem_agenda and not p.agenda_ical)
+        # Uma agenda por MCP não é trocada pelo Telegram.
+        return not (self.chave in ("agenda_ical", "google_token") and any(m.nome == "agenda" for m in p.mcp))
 
 
-async def _texto_livre(t: str) -> str:
+async def _texto_livre(t: str, r: "Roteiro") -> str:
     t = t.strip()
     if len(t) < 3:
         raise ValueError("Escreve um pouco mais, por favor.")
     return t[:1500]
 
 
-async def _agenda(t: str) -> str:
+async def _agenda(t: str, r: "Roteiro") -> str:
     url = t.strip().split()[0] if t.strip() else ""
     if url.startswith("webcal://"):
         url = "https://" + url[len("webcal://"):]
@@ -72,16 +76,15 @@ async def _agenda(t: str) -> str:
     return url
 
 
-CAMPOS = [
-    Campo(
+SOBRE = Campo(
         "instrucoes",
         "Sobre você",
         "Conte em poucas frases o que eu devo saber sobre você: se prefere respostas curtas ou "
         "detalhadas, sua rotina (por exemplo, \"trabalho de casa às segundas\"), do que gosta. "
         "Pode escrever do seu jeito.",
         _texto_livre,
-    ),
-    Campo(
+)
+AGENDA_ICAL = Campo(
         "agenda_ical",
         "Agenda (Google Agenda)",
         "Com a sua agenda eu consigo responder \"o que eu tenho amanhã?\". Eu só leio, não crio "
@@ -96,8 +99,48 @@ CAMPOS = [
         _agenda,
         sensivel=True,
         mostrar_atual=False,
-    ),
-]
+)
+CAMPOS = [SOBRE, AGENDA_ICAL]  # sem o login do Google configurado
+
+
+def campo_google(google) -> Campo:
+    """Agenda com leitura e escrita: a pessoa faz login no Google pelo link."""
+
+    def preparar(r: "Roteiro") -> str:
+        pedido = google.pedido()
+        r.extras["google_verifier"] = pedido.verifier
+        return (
+            f"1. Abra este link e entre com a sua conta Google:\n{pedido.url}\n"
+            "2. Se aparecer \"O Google não verificou este app\", toque em Avançado e depois em continuar "
+            "(o app é o da casa).\n"
+            "3. Marque a permissão da Agenda e toque em Continuar.\n"
+            "4. Vai abrir uma página que não carrega (\"não é possível acessar\"). É normal: copie o endereço "
+            "inteiro dessa página, que começa com http://127.0.0.1, e cole aqui.\n"
+            "Depois de guardar, eu apago a sua mensagem daqui."
+        )
+
+    async def validar(t: str, r: "Roteiro") -> str:
+        from app.google import GoogleErro, extrair_codigo
+
+        codigo = extrair_codigo(t)
+        if not codigo:
+            raise ValueError("Não achei o código nesse endereço. Copie o endereço inteiro da página que não carregou (começa com http://127.0.0.1).")
+        try:
+            return await google.trocar(codigo, r.extras.get("google_verifier", ""))
+        except GoogleErro as e:
+            # O código vale uma vez e por pouco tempo: gera um link novo.
+            raise ValueError(f"O Google não aceitou ({e}). Vamos de novo:\n{preparar(r)}")
+
+    return Campo(
+        "google_token",
+        "Agenda (Google Agenda)",
+        "Com a sua agenda eu consigo responder \"o que eu tenho amanhã?\" e marcar, mudar ou desmarcar "
+        "compromissos para você. Passo a passo:",
+        validar,
+        sensivel=True,
+        mostrar_atual=False,
+        preparar=preparar,
+    )
 
 
 @dataclass
@@ -143,6 +186,7 @@ class Roteiro:
     atual: int = 0
     gravados: list[str] = field(default_factory=list)
     quando: float = field(default_factory=time.monotonic)
+    extras: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -154,10 +198,14 @@ class Resposta:
 class Ficha:
     """O roteiro de dados pessoais pelo Telegram, por conversa (chat)."""
 
-    def __init__(self, pessoal: ConfigPessoal, voz_cadastrada: Callable[[str], Awaitable[bool | None]] | None = None) -> None:
+    def __init__(
+        self, pessoal: ConfigPessoal, voz_cadastrada: Callable[[str], Awaitable[bool | None]] | None = None, google=None
+    ) -> None:
         self.pessoal = pessoal
         self.voz_cadastrada = voz_cadastrada
         self._roteiros: dict[int, Roteiro] = {}
+        # Com o login do Google configurado, a agenda é com escrita; sem ele, iCal (só leitura).
+        self.campos = [SOBRE, campo_google(google)] if google else CAMPOS
 
     def ativo(self, chat_id: int) -> bool:
         r = self._roteiros.get(chat_id)
@@ -167,10 +215,10 @@ class Ficha:
         return r is not None
 
     def faltando(self, p: Pessoa) -> list[Campo]:
-        return [c for c in CAMPOS if not c.preenchido(p)]
+        return [c for c in self.campos if not c.preenchido(p)]
 
     async def situacao(self, p: Pessoa) -> str:
-        partes = [f"{c.titulo}: {'ok' if c.preenchido(p) else 'falta'}" for c in CAMPOS]
+        partes = [f"{c.titulo}: {'ok' if c.preenchido(p) else 'falta'}" for c in self.campos]
         partes.append(f"Telegram: {'conectado' if p.telegram else 'falta'}")
         voz = await self._voz(p)
         if voz is not None:
@@ -194,7 +242,7 @@ class Ficha:
                 "Responda aqui mesmo. Para deixar algo para depois, mande \"pular\"; para parar, \"cancelar\"."
             )
         else:
-            fila = [c for c in CAMPOS if c.editavel(p)]
+            fila = [c for c in self.campos if c.editavel(p)]
             abertura = (
                 f"Seus dados estão completos, {p.nome}. Vou passar por cada um para você mudar o que quiser. "
                 "Mande \"manter\" para deixar como está ou \"cancelar\" para parar."
@@ -207,11 +255,13 @@ class Ficha:
     def _pergunta(self, r: Roteiro, p: Pessoa) -> str:
         c = r.fila[r.atual]
         texto = f"{r.atual + 1}/{len(r.fila)}. {c.titulo}\n{c.pergunta}"
+        if c.preparar:
+            texto += "\n" + c.preparar(r)
         atual = getattr(p, c.chave, None)
         if atual and c.mostrar_atual:
             texto += f"\n\nHoje está assim: \"{atual}\""
         elif atual:
-            texto += "\n\nVocê já tem uma configurada; mande um endereço novo para trocar."
+            texto += "\n\nVocê já tem uma configurada; faça de novo só se quiser trocar."
         return texto
 
     async def responder(self, chat_id: int, texto: str) -> Resposta:
@@ -229,7 +279,7 @@ class Ficha:
         apagar = False
         if n not in PULAR:
             try:
-                valor = await c.validar(texto)
+                valor = await c.validar(texto, r)
             except ValueError as e:
                 return Resposta(f"{e}\nSe preferir, mande \"pular\".")
             self.pessoal.atualizar(p.id, {c.chave: valor})

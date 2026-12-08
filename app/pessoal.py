@@ -58,10 +58,12 @@ class Pessoa:
     web: str | None = None
     # Endereço secreto iCal da agenda (Google Agenda e outros): leitura sem OAuth.
     agenda_ical: str | None = None
+    # Login do Google (refresh token) feito no cadastro pelo Telegram: agenda com escrita.
+    google_token: str | None = None
 
     @property
     def tem_agenda(self) -> bool:
-        return bool(self.agenda_ical) or any(m.nome == "agenda" for m in self.mcp)
+        return bool(self.agenda_ical or self.google_token) or any(m.nome == "agenda" for m in self.mcp)
 
 
 def _mcps(itens: list[dict[str, Any]] | None, onde: str) -> list[Mcp]:
@@ -103,15 +105,17 @@ def carregar(dados: dict[str, Any]) -> tuple[dict[str, Pessoa], list[Mcp]]:
             telegram=int(str(tg).strip()) if tg is not None else None,
             web=str(p["web"]).strip() if p.get("web") else None,
             agenda_ical=_ical(p.get("agenda_ical"), pid),
+            google_token=str(p["google_token"]).strip() if p.get("google_token") else None,
         )
     compartilhado = _mcps((dados.get("compartilhado") or {}).get("mcp"), "compartilhado")
     return pessoas, compartilhado
 
 
 class ConfigPessoal:
-    def __init__(self, arquivo: Path, tz: str = "America/Sao_Paulo") -> None:
+    def __init__(self, arquivo: Path, tz: str = "America/Sao_Paulo", google=None) -> None:
         self.arquivo = arquivo
         self.tz = tz
+        self.google = google  # app.google.GoogleAuth, se GOOGLE_CLIENT_ID estiver no .env
         self._trava = threading.Lock()
         self._mtime: float | None = None
         self.pessoas: dict[str, Pessoa] = {}
@@ -226,10 +230,15 @@ class ConfigPessoal:
             de = f" de {dono.nome}" if dono else " (compartilhado, de todos da casa)"
             texto = f"Domínio {m.nome}{de}: as tools com prefixo {m.nome}__ vêm daí."
             out.append(McpDomain(m.nome, m.url, m.headers, f"{texto} {m.instrucoes}".strip()))
-        if p and p.agenda_ical and not any(m.nome == "agenda" for m in p.mcp):
-            from app.domains.agenda import AgendaIcal
+        if p and not any(m.nome == "agenda" for m in p.mcp):
+            if p.google_token and self.google:
+                from app.domains.agenda import GoogleAgenda
 
-            out.append(AgendaIcal(p.agenda_ical, p.nome, self.tz))
+                out.append(GoogleAgenda(self.google, p.google_token, p.nome, self.tz))
+            elif p.agenda_ical:
+                from app.domains.agenda import AgendaIcal
+
+                out.append(AgendaIcal(p.agenda_ical, p.nome, self.tz))
         return out
 
 

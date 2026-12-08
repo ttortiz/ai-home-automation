@@ -20,6 +20,7 @@ from app.cadastro import CadastroDomain, Convites, Ficha
 from app.channels.telegram import NotificarDomain, Notificador, TelegramApi, TelegramChannel
 from app.contracts import InboundMessage, Reply
 from app.db import Database
+from app.google import GoogleAuth
 from app.domains.casa import CasaDomain, ha_reachable
 from app.llm.anthropic_client import AnthropicLLM
 from app.orchestrator import Orchestrator, UnknownIdentity
@@ -111,7 +112,11 @@ async def lifespan(app: FastAPI):
     await db.seed_users(config.get("usuarios", []))
     app.state.settings = settings
     app.state.db = db
-    pessoal = ConfigPessoal(settings.pessoal_config, settings.timezone)
+    google = (
+        GoogleAuth(settings.google_client_id, settings.google_client_secret)
+        if settings.google_client_id and settings.google_client_secret else None
+    )
+    pessoal = ConfigPessoal(settings.pessoal_config, settings.timezone, google=google)
     telegram = TelegramApi(settings.telegram_bot_token) if settings.telegram_bot_token else None
     app.state.notificador = Notificador(telegram, pessoal)
     convites, ficha, cadastro_pessoa = Convites(), None, None
@@ -123,7 +128,7 @@ async def lifespan(app: FastAPI):
                 return None
             return any(slug(p["nome"]) == slug(nome) or p["id"] == slug(nome) for p in await voz.pessoas())
 
-        ficha = Ficha(pessoal, voz_cadastrada)
+        ficha = Ficha(pessoal, voz_cadastrada, google=google)
         cadastro_pessoa = CadastroDomain(pessoal, convites, ficha, telegram, lambda: telegram.username)
     app.state.orchestrator = build_orchestrator(settings, db, config, pessoal, app.state.notificador, cadastro_pessoa)
     if not settings.api_token:
@@ -168,6 +173,7 @@ async def health():
         "modelo": s.llm_model,
         "modelo_pesquisa": s.pesquisa_model if s.pesquisa_enabled else None,
         "telegram": [p.nome for p in app.state.notificador.destinos()] if s.telegram_bot_token else None,
+        "google_agenda": bool(s.google_client_id and s.google_client_secret),
     }
     status = "ok" if db_ok and ha["ok"] else "degradado"
     return {"status": status, **checks}

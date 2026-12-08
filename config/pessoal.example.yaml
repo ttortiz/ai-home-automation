@@ -29,6 +29,8 @@ pessoas:
     # agenda > Integrar agenda). Só leitura. Quem já tem um MCP "agenda" não precisa.
     # O cadastro pelo Telegram ("atualizar meus dados") preenche isto e o "instrucoes".
     # agenda_ical: https://calendar.google.com/calendar/ical/.../basic.ics
+    # Preenchido pelo login do Google no cadastro pelo Telegram (agenda com escrita):
+    # google_token: 1//0g...
     # Opcional: o que o assistente deve saber sobre a pessoa.
     instrucoes: |
       Prefere respostas bem curtas. Trabalha de casa às segundas e sextas.

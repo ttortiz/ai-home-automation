@@ -20,6 +20,7 @@ O agente de entrada é o orquestrador: um assistente geral que já tem as tools 
 - **Satélite de voz ESP32-S3-BOX-3B:** ver [guia do BOX-3](docs/guia-box3.md). A integração `custom_components/orquestrador` faz do orquestrador o agente de conversa do Assist.
 - **Quem está falando (opcional):** serviço `voz` local que identifica o Thiago ou a Leila pela voz, sem trocar a transcrição. Ver [guia](docs/guia-identificar-falante.md).
 - **Integrações pessoais:** MCPs de cada pessoa (agenda, e-mail) em `config/pessoal.yaml`, fora do Git, escolhidos por quem está falando. Ver [guia](docs/guia-integracoes-pessoais.md).
+- **Google Agenda (opcional):** cada pessoa conecta a própria agenda pelo Telegram; o assistente lê e marca compromissos. Ver [guia](docs/guia-google.md).
 - **Telegram (opcional):** conversar com o assistente por texto de fora de casa e receber avisos no celular, do assistente ou de automações do HA. Ver [guia](docs/guia-telegram.md).
 - **Orquestrador (este código):** API, página de teste, Postgres, log de ações e domínio casa via MCP. Falta a chave do Claude e o token do HA para o primeiro fluxo real. Ver [o que revisar](docs/revisar.md).
 
@@ -65,7 +66,8 @@ app/
   channels/web/         página de teste
   channels/telegram.py  bot do Telegram (long polling), notificações e a tool notificar__
   cadastro.py           cadastro da pessoa: código para conectar o Telegram e ficha de dados
-  domains/agenda.py     agenda pelo endereço secreto iCal (só leitura)
+  domains/agenda.py     agenda do Google (leitura e escrita) ou por iCal (só leitura)
+  google.py             login do Google por pessoa (OAuth, colando o retorno no Telegram)
 voz/                    serviço de identificação de voz (container próprio, opcional)
 custom_components/
   orquestrador/         integração do HA: agente de conversa que repassa ao orquestrador

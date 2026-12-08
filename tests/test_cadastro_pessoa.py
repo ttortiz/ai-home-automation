@@ -214,3 +214,92 @@ async def test_fim_do_cadastro_de_voz_chama_o_proximo_passo():
         await cad.responder("s", clip)
     passo = await cad.responder("s", "c")
     assert passo.texto.endswith("Agora o Telegram de Maria.")
+
+
+# --- Agenda do Google com leitura e escrita ---------------------------------------
+
+import json as _json
+from urllib.parse import parse_qs, urlparse
+
+from app.domains.agenda import GoogleAgenda
+from app.google import GoogleAuth, extrair_codigo
+
+
+class FakeGoogle:
+    """Token e Calendar API do Google simulados."""
+
+    def __init__(self):
+        self.chamadas: list[tuple[str, str, dict]] = []
+        self.eventos = {"e1": {"id": "e1", "summary": "Dentista", "start": {"dateTime": "2026-12-09T10:00:00-03:00"}, "end": {"dateTime": "2026-12-09T11:00:00-03:00"}}}
+
+    def handler(self, req: httpx2.Request) -> httpx2.Response:
+        corpo = req.content.decode() if req.content else ""
+        if req.url.host == "oauth2.googleapis.com":
+            dados = {k: v[0] for k, v in parse_qs(corpo).items()}
+            self.chamadas.append(("TOKEN", dados["grant_type"], dados))
+            if dados["grant_type"] == "authorization_code":
+                if dados["code"] != "4/bom" or not dados.get("code_verifier"):
+                    return httpx2.Response(400, json={"error": "invalid_grant", "error_description": "Bad Request"})
+                return httpx2.Response(200, json={"access_token": "a1", "expires_in": 3599, "refresh_token": "r1"})
+            return httpx2.Response(200, json={"access_token": "a2", "expires_in": 3599})
+        assert req.headers["Authorization"].startswith("Bearer a")
+        self.chamadas.append((req.method, req.url.path, _json.loads(corpo) if corpo else dict(req.url.params)))
+        if req.method == "GET":
+            return httpx2.Response(200, json={"items": list(self.eventos.values())})
+        if req.method == "POST":
+            ev = {"id": "e2", **_json.loads(corpo)}
+            self.eventos["e2"] = ev
+            return httpx2.Response(200, json=ev)
+        if req.method == "PATCH":
+            eid = req.url.path.rsplit("/", 1)[-1]
+            self.eventos[eid].update(_json.loads(corpo))
+            return httpx2.Response(200, json=self.eventos[eid])
+        if req.method == "DELETE":
+            self.eventos.pop(req.url.path.rsplit("/", 1)[-1])
+            return httpx2.Response(204)
+        return httpx2.Response(404)
+
+
+def test_extrair_codigo_do_endereco_colado():
+    assert extrair_codigo("http://127.0.0.1/?code=4/0AbCd&scope=https://www.googleapis.com/auth/calendar") == "4/0AbCd"
+    assert extrair_codigo("127.0.0.1/?code=4/xyz") == "4/xyz"
+    assert extrair_codigo("4/0AbCd") == "4/0AbCd"
+    assert extrair_codigo("não sei") is None
+
+
+async def test_ficha_faz_login_no_google_e_agenda_escreve(pessoal):
+    fg = FakeGoogle()
+    google = GoogleAuth("cid", "segredo", transport=httpx2.MockTransport(fg.handler))
+    pessoal.google = google
+    ficha = Ficha(pessoal, google=google)
+    t = ficha.iniciar(111, pessoal.pessoa("thiago"))
+    assert "Falta: Sobre você, Agenda (Google Agenda)" in t
+    r = await ficha.responder(111, "pular")
+    assert "accounts.google.com" in r.texto and "http://127.0.0.1" in r.texto
+    link = r.texto.split("\n1. Abra este link e entre com a sua conta Google:\n")[1].split("\n")[0]
+    q = parse_qs(urlparse(link).query)
+    assert q["scope"] == ["https://www.googleapis.com/auth/calendar"] and q["access_type"] == ["offline"]
+
+    r = await ficha.responder(111, "http://127.0.0.1/?code=4/ruim")
+    assert "O Google não aceitou" in r.texto and "accounts.google.com" in r.texto and ficha.ativo(111)
+    r = await ficha.responder(111, "http://127.0.0.1/?code=4/bom&scope=x")
+    assert r.apagar_mensagem and "Pronto, terminamos." in r.texto
+    assert pessoal.pessoa("thiago").google_token == "r1"
+
+    # A pessoa passa a ter a agenda do Google, com escrita.
+    agenda = next(p for p in pessoal.providers("Thiago", True) if p.name == "agenda")
+    assert isinstance(agenda, GoogleAgenda)
+    agenda.transport = httpx2.MockTransport(fg.handler)
+    ctx = Context(1, "s", "telegram")
+    r = await agenda.call("agenda__eventos", {"data_inicio": "2026-12-09"}, ctx)
+    assert r.text == "2026-12-09 10:00–11:00: Dentista [id e1]"
+    r = await agenda.call("agenda__criar_evento", {"titulo": "Mercado", "inicio": "2026-12-10T18:00", "fim": "2026-12-10T19:00"}, ctx)
+    assert "Criado: 2026-12-10 18:00–19:00 Mercado" in r.text
+    criado = next(c for c in fg.chamadas if c[0] == "POST")[2]
+    assert criado["start"] == {"dateTime": "2026-12-10T18:00:00-03:00", "timeZone": "America/Sao_Paulo"}
+    r = await agenda.call("agenda__alterar_evento", {"id": "e1", "inicio": "2026-12-09T15:00", "fim": "2026-12-09T16:00"}, ctx)
+    assert "Alterado: 2026-12-09 15:00–16:00 Dentista" in r.text
+    r = await agenda.call("agenda__apagar_evento", {"id": "e2"}, ctx)
+    assert r.text == "Evento apagado." and "e2" not in fg.eventos
+    r = await agenda.call("agenda__criar_evento", {"titulo": "Dia todo", "inicio": "2026-12-11", "fim": "2026-12-12"}, ctx)
+    assert "2026-12-11 (dia inteiro)" in r.text

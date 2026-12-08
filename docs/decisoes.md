@@ -8,7 +8,7 @@ Pedido da Leila: além da voz, o cadastro de uma pessoa tem outros dados, pedido
 
 1. **Voz pelo Nabu, o resto pelo Telegram.** No fim do cadastro de voz, o assistente fala um código de 6 dígitos (vale 30 minutos) para a pessoa mandar ao bot. Assim o Telegram se liga à pessoa sem ninguém copiar IDs.
 2. **Ficha com roteiro fixo, sem LLM**, como as frases da voz: cada campo tem pergunta, passo a passo e validação, e a resposta vai direto para o `pessoal.yaml` (com `ruamel.yaml`, mantendo comentários, e cópia em `.bak`). A pasta `config` passou a ser montada com escrita.
-3. **Campos de agora:** "sobre você" (`instrucoes`) e agenda pelo endereço secreto iCal (`agenda_ical`), lida pelo próprio orquestrador. Sem OAuth, só leitura. E-mail fica para quando houver um servidor MCP com login.
+3. **Campos de agora:** "sobre você" (`instrucoes`) e a agenda. A Leila pediu a agenda com leitura e escrita, então ela usa login do Google (OAuth) por pessoa. O Google não aceita o fluxo de "código na TV" para a Agenda, e o Mac mini não tem endereço público, então é o fluxo de app de computador: a pessoa abre o link, permite e cola de volta no Telegram o endereço `http://127.0.0.1/?code=…`. O token de longa duração vai para o `google_token`. O app no Google Cloud precisa estar "Em produção" (em "Teste" o login cai a cada 7 dias). Sem o app configurado, a agenda é pelo endereço iCal, só leitura. Ver [guia](guia-google.md). E-mail fica para depois.
 4. **Mensagem com segredo é apagada** do Telegram depois de gravada.
 
 ## 2026-12-08: Dados pessoais só no pessoal.yaml
