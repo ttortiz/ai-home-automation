@@ -28,14 +28,15 @@ O agente de entrada é o orquestrador: um assistente geral que já tem as tools 
 Pré-requisitos: OrbStack e git.
 
 ```
-cp .env.example .env        # preencha ANTHROPIC_API_KEY, HA_TOKEN e API_TOKEN
+cp .env.example .env        # preencha ANTHROPIC_API_KEY, HA_URL, HA_TOKEN e API_TOKEN
+cp config/pessoal.example.yaml config/pessoal.yaml   # quem mora na casa (fora do Git)
 ./scripts/deploy.sh         # docker compose up -d --build, gravando a versão do commit
 curl http://localhost:8000/health
 ```
 
 Para conferir se a atualização entrou, pergunte ao assistente "qual é a sua versão?". Ele responde com o commit e a data; o `/health` mostra o mesmo em `versao`.
 
-Página de teste: `http://localhost:8000`. Cole o `API_TOKEN` em Configuração.
+Página de teste: `http://localhost:8000`. Em Configuração, cole o `API_TOKEN` e, em Usuário, o `web` da pessoa no `config/pessoal.yaml`.
 
 ## Desenvolvimento
 
@@ -67,8 +68,9 @@ voz/                    serviço de identificação de voz (container próprio, 
 custom_components/
   orquestrador/         integração do HA: agente de conversa que repassa ao orquestrador
                         e fala para texto que identifica quem fala
-config/assistente.yaml  instruções, usuários e preços
-config/pessoal.yaml     integrações por pessoa, com segredos (fora do Git; ver pessoal.example.yaml)
+config/assistente.yaml  instruções e preços, sem dados pessoais
+config/pessoal.yaml     quem mora na casa, por onde fala (web, Telegram) e integrações, com segredos
+                        (fora do Git; ver pessoal.example.yaml)
 app/domains/mcp.py      domínio genérico sobre um servidor MCP
 app/pessoal.py          escolhe as integrações de quem está pedindo
 docs/                   visão, decisões, guia de voz, o que revisar

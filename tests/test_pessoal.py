@@ -113,6 +113,11 @@ class FakeAgenda:
 
 
 class FakePessoal:
+    versao = None
+
+    def nomes(self):
+        return []
+
     def providers(self, nome, identificado):
         if nome in ("Thiago", "Leila"):
             return [NotaPessoal(type("P", (), {"nome": nome, "instrucoes": ""})()), FakeAgenda(nome)]
@@ -154,3 +159,24 @@ async def test_pagina_de_teste_usa_o_usuario_do_canal(db):
 async def test_mcp_domain_prefixa_com_o_nome():
     d = McpDomain("agenda", "http://x/mcp", {"Authorization": "Bearer y"}, "Agenda.")
     assert d.prefix == "agenda__" and d.name == "agenda"
+
+
+async def test_pessoas_e_canais_vem_do_pessoal_yaml(db, tmp_path):
+    """Quem mora na casa sai do pessoal.yaml (fora do Git): os nomes vão para o prompt e o
+    usuário web passa a existir sem reiniciar."""
+    arq = tmp_path / "p.yaml"
+    arq.write_text("pessoas:\n  leila:\n    nome: Leila\n    web: leila\n    telegram: 222\n", encoding="utf-8")
+    cfg = ConfigPessoal(arq)
+    assert cfg.usuarios() == [{"name": "Leila", "identities": [
+        {"channel": "web", "external_id": "leila"}, {"channel": "telegram", "external_id": "222"}]}]
+    llm = ScriptedLLM([text_turn("Oi, Leila."), text_turn("Oi, Ana.")])
+    orq = Orchestrator(db, llm, lambda: [FakeCasa()], CONFIG, today=lambda: date(2026, 12, 8), pessoal=cfg)
+    await orq.handle(InboundMessage(channel="web", external_user_id="leila", text="oi"))
+    assert "Moram na casa: Leila." in llm.seen[0]["system"]
+    assert "Quem está pedindo é Leila" in llm.seen[0]["system"]
+
+    import os
+    arq.write_text("pessoas:\n  leila:\n    nome: Leila\n  ana:\n    nome: Ana\n    web: ana\n", encoding="utf-8")
+    os.utime(arq, (1, 1))  # garante mtime diferente
+    await orq.handle(InboundMessage(channel="web", external_user_id="ana", text="oi"))
+    assert "Moram na casa: Leila, Ana." in llm.seen[1]["system"]

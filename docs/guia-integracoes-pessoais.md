@@ -14,12 +14,15 @@ Para cada pessoa (a chave é o nome cadastrado na voz, minúsculo e sem acento),
 
 O orquestrador relê o arquivo quando ele muda, sem precisar reiniciar. Se o arquivo tiver um erro, o log mostra `config_pessoal_invalida` e a configuração anterior continua valendo.
 
+O arquivo também diz quem mora na casa: os nomes vão para o assistente, e os campos `web` e `telegram` de cada pessoa dizem por onde ela pode falar com ele. Nada disso fica no Git.
+
 ## Regras
 
 - **Voz reconhecida:** as integrações da pessoa e as compartilhadas.
 - **Voz não reconhecida:** só as compartilhadas. Se pedirem algo pessoal, o assistente diz que não reconheceu a voz.
 - **Identificação desligada:** a voz chega como o usuário `Casa (voz)`, que não tem integrações pessoais.
-- **Página de teste:** vale o usuário do canal (o `thiago` da web é o Thiago).
+- **Página de teste:** vale o campo `web` da pessoa (quem digita `thiago` em Usuário é quem tem `web: thiago`).
+- **Telegram:** vale o campo `telegram` da pessoa.
 
 Lembrete: a identificação de voz não é uma senha, porque uma gravação engana. Por isso, nas `instrucoes` de integrações que agem (como enviar e-mail), peça confirmação antes.
 

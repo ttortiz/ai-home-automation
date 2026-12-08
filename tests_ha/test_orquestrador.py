@@ -184,3 +184,23 @@ async def test_announced_question_reopens_mic_and_keeps_session(hass, aioclient_
         hass, "o primeiro", None, Context(), "pt-BR", agent_id=_agent_id(hass), satellite_id="assist_satellite.box"
     )
     assert aioclient_mock.mock_calls[-1][2]["session_id"] == "s9"
+
+
+async def test_reconfigure_changes_url(hass, aioclient_mock):
+    entry = await _setup(hass)
+    new = "http://orq-novo.local:8000"
+    aioclient_mock.get(f"{new}/health", json={"status": "ok"})
+    aioclient_mock.post(f"{new}/v1/messages", json={"session_id": "s1", "text": "ok"})
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "reconfigure"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**DATA, "url": new + "/"})
+    assert result["type"] == "abort"
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data["url"] == new
+
+
+async def test_only_one_entry(hass, aioclient_mock):
+    await _setup(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] == "abort"
+    assert result["reason"] == "single_instance_allowed"

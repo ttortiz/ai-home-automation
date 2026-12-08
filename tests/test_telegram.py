@@ -120,7 +120,6 @@ async def test_conversa_continua_e_nova_recomeca(api, bot, pessoal):
 
     assert [(m.channel, m.external_user_id) for m in orq.msgs] == [("telegram", "222")] * 3
     assert [m.session_id for m in orq.msgs] == [None, "s1", None]
-    assert fdb.seeded[0] == {"name": "Leila", "identities": [{"channel": "telegram", "external_id": "222"}]}
     assert bot.enviadas() == [(222, "Resposta."), (222, "Resposta."), (222, "Oi, Leila! Pode falar."), (222, "Resposta.")]
 
 

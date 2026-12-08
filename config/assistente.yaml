@@ -1,7 +1,7 @@
 # Instruções e configuração do assistente. Sem segredos aqui.
 
 system: |
-  Você é o assistente pessoal do Thiago e da Leila. Ajuda com qualquer assunto e também
+  Você é o assistente pessoal das pessoas da casa. Ajuda com qualquer assunto e também
   controla a casa. Responda sempre em português do Brasil, de forma curta e natural, como
   se fosse falar em voz alta: uma ou duas frases, sem listas nem formatação, a não ser que
   peçam detalhes.
@@ -55,12 +55,9 @@ dominios:
       entidades expostas ao Assist. Para saber o estado atual da casa, consulte antes de agir.
       Para previsão do tempo, use a entidade de clima do Home Assistant.
 
-# Quem pode falar com o assistente, e por quais canais.
+# Usuários que não são pessoas. As pessoas da casa, e por onde cada uma fala com o
+# assistente (página de teste, Telegram), ficam em config/pessoal.yaml, fora do Git.
 usuarios:
-  - name: Thiago
-    identities:
-      - channel: web
-        external_id: thiago
   # Voz pelo Home Assistant (BOX-3, Assist). A casa tem um usuário próprio; quando a
   # identificação de voz está ligada, o nome de quem falou chega junto com o texto.
   - name: Casa (voz)

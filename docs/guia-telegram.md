@@ -11,7 +11,7 @@ O bot usa long polling: o Mac mini pergunta ao Telegram se há mensagens novas. 
 ## 1. Criar o bot (5 minutos)
 
 1. No Telegram, abra uma conversa com **@BotFather** e mande `/newbot`.
-2. Escolha um nome (ex.: "Casa") e um usuário terminado em `bot` (ex.: `casa_thiago_bot`).
+2. Escolha um nome (ex.: "Casa") e um usuário terminado em `bot` (ex.: `minhacasa_bot`).
 3. O BotFather responde com um token como `123456:ABC-DEF...`. Cole em `TELEGRAM_BOT_TOKEN` no `.env` do Mac mini.
 4. Rode `./scripts/deploy.sh`.
 

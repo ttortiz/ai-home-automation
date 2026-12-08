@@ -50,6 +50,8 @@ class Pessoa:
     # ID numérico da pessoa no Telegram: quem pode conversar com o bot e para onde
     # vão as notificações dela.
     telegram: int | None = None
+    # Usuário na página de teste (campo "Usuário"), opcional.
+    web: str | None = None
 
 
 def _mcps(itens: list[dict[str, Any]] | None, onde: str) -> list[Mcp]:
@@ -78,6 +80,7 @@ def carregar(dados: dict[str, Any]) -> tuple[dict[str, Pessoa], list[Mcp]]:
             instrucoes=str(p.get("instrucoes") or "").strip(),
             mcp=_mcps(p.get("mcp"), f"pessoas.{pid}"),
             telegram=int(str(tg).strip()) if tg is not None else None,
+            web=str(p["web"]).strip() if p.get("web") else None,
         )
     compartilhado = _mcps((dados.get("compartilhado") or {}).get("mcp"), "compartilhado")
     return pessoas, compartilhado
@@ -112,6 +115,29 @@ class ConfigPessoal:
             return None
         s = slug(nome)
         return self.pessoas.get(s) or next((p for p in self.pessoas.values() if slug(p.nome) == s), None)
+
+    @property
+    def versao(self) -> float | None:
+        """Muda quando o arquivo muda (é o mtime do último carregamento)."""
+        self._recarregar()
+        return self._mtime
+
+    def nomes(self) -> list[str]:
+        self._recarregar()
+        return [p.nome for p in self.pessoas.values()]
+
+    def usuarios(self) -> list[dict[str, Any]]:
+        """Usuários e identidades (web, telegram) no formato de Database.seed_users."""
+        self._recarregar()
+        out = []
+        for p in self.pessoas.values():
+            ids = []
+            if p.web:
+                ids.append({"channel": "web", "external_id": p.web})
+            if p.telegram is not None:
+                ids.append({"channel": "telegram", "external_id": str(p.telegram)})
+            out.append({"name": p.nome, "identities": ids})
+        return out
 
     def por_telegram(self, telegram_id: int) -> Pessoa | None:
         self._recarregar()

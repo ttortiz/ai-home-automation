@@ -1,6 +1,7 @@
 """Envia as frases de tests/frases.yaml para a API local e imprime as respostas.
 
-Uso: uv run python scripts/frases.py [URL]   (padrão http://localhost:8000)
+Uso: uv run python scripts/frases.py USUARIO [URL]   (padrão http://localhost:8000)
+USUARIO é o campo `web` de uma pessoa no config/pessoal.yaml.
 Lê API_TOKEN do .env. Cada frase vai numa conversa nova. Gasta tokens do Claude.
 """
 
@@ -14,7 +15,10 @@ from app.settings import get_settings
 
 
 def main() -> None:
-    url = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000").rstrip("/")
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    usuario = sys.argv[1]
+    url = (sys.argv[2] if len(sys.argv) > 2 else "http://localhost:8000").rstrip("/")
     token = get_settings().api_token
     frases = yaml.safe_load(Path("tests/frases.yaml").read_text(encoding="utf-8"))
     with httpx2.Client(timeout=120) as client:
@@ -22,7 +26,7 @@ def main() -> None:
             r = client.post(
                 f"{url}/v1/messages",
                 headers={"X-API-Key": token},
-                json={"channel": "web", "external_user_id": "thiago", "text": f["texto"]},
+                json={"channel": "web", "external_user_id": usuario, "text": f["texto"]},
             )
             data = r.json()
             tools = ", ".join(a["tool"] for a in data.get("actions", [])) or "nenhuma"
