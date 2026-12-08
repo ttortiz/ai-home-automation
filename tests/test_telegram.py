@@ -179,3 +179,34 @@ def test_endpoint_de_notificacao(tmp_path, monkeypatch, api, bot, pessoal):
         assert r.status_code == 200 and r.json() == {"enviada_para": ["Leila"]}
     get_settings.cache_clear()
     assert bot.enviadas() == [(222, "A máquina de lavar terminou.")]
+
+
+async def test_conversa_continua_depois_de_reiniciar(tmp_path, api, bot, pessoal):
+    # O orquestrador reiniciou (deploy): a conversa recente vem do banco, a antiga não.
+    from datetime import datetime, timedelta, timezone
+
+    from app.db import ChatSession, Database, Message
+
+    db = Database(f"sqlite+aiosqlite:///{tmp_path}/t.db")
+    await db.create_all()
+    await db.seed_users([{"name": "Leila", "identities": [{"channel": "telegram", "external_id": "222"}]}])
+    async with db.sessionmaker() as s:
+        uid = 1
+        antiga = datetime.now(timezone.utc) - timedelta(hours=2)
+        s.add_all([ChatSession(id="velha", user_id=uid, channel="telegram"), ChatSession(id="recente", user_id=uid, channel="telegram")])
+        s.add_all([
+            Message(session_id="velha", role="user", content=[], created_at=antiga),
+            Message(session_id="recente", role="user", content=[], created_at=datetime.now(timezone.utc)),
+        ])
+        await s.commit()
+
+    orq = FakeOrq()
+    canal = TelegramChannel(api, orq, pessoal, db, sessao_min=30)
+    await canal.tratar(update(222, "tenta de novo"))
+    await canal.tratar(update(222, "/nova"))
+    await canal.tratar(update(222, "oi"))
+    assert [m.session_id for m in orq.msgs] == ["recente", None]
+
+    canal = TelegramChannel(api, FakeOrq(), pessoal, db, sessao_min=0)
+    assert await canal._sessao_do_banco(222) is None
+    await db.dispose()
