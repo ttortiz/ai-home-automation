@@ -1,0 +1,101 @@
+"""Domínio genérico sobre um servidor MCP (Streamable HTTP).
+
+Cada pedido abre a conexão, descobre as tools e as expõe com o prefixo do domínio
+(`agenda__list_events`). Serve para a casa (MCP do HA) e para integrações pessoais
+configuradas em config/pessoal.yaml (agenda, e-mail...).
+"""
+
+import logging
+from contextlib import AsyncExitStack
+from typing import Any
+
+import httpx2
+from mcp import ClientSession
+from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
+
+from app.contracts import Context, ToolResult, ToolSpec
+
+log = logging.getLogger(__name__)
+
+
+class McpUnavailable(RuntimeError):
+    """O servidor MCP não respondeu ou recusou a conexão."""
+
+
+class McpDomain:
+    unavailable: type[McpUnavailable] = McpUnavailable
+    origem = "servidor MCP"
+
+    def __init__(self, name: str, url: str, headers: dict[str, str] | None = None, instructions: str = "") -> None:
+        self.name = name
+        self.prefix = f"{name}__"
+        self.mcp_url = url
+        self.headers = headers or {}
+        self.instructions = instructions
+        self._stack: AsyncExitStack | None = None
+        self._session: ClientSession | None = None
+
+    async def __aenter__(self):
+        stack = AsyncExitStack()
+        try:
+            http = await stack.enter_async_context(
+                create_mcp_http_client(headers=self.headers, timeout=httpx2.Timeout(30.0, connect=10.0))
+            )
+            read, write = await stack.enter_async_context(streamable_http_client(self.mcp_url, http_client=http))
+            session = await stack.enter_async_context(ClientSession(read, write))
+            await session.initialize()
+        except Exception as e:
+            await stack.aclose()
+            log.warning("mcp_connect_failed", extra={"domain": self.name, "error": repr(e)})
+            raise self.unavailable(f"Não consegui conectar ao MCP do {self.origem}: {e!r}") from e
+        self._stack, self._session = stack, session
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        if self._stack:
+            try:
+                await self._stack.aclose()
+            except Exception:  # fechar a sessão nunca deve derrubar a resposta
+                log.debug("mcp_close_error", exc_info=True)
+        self._stack = self._session = None
+
+    async def list_tools(self) -> list[ToolSpec]:
+        assert self._session is not None
+        result = await self._session.list_tools()
+        return [
+            ToolSpec(
+                name=(self.prefix + t.name)[:64],
+                description=(t.description or t.name)[:1024],
+                input_schema=getattr(t, "input_schema", None) or {"type": "object", "properties": {}},
+            )
+            for t in result.tools
+        ]
+
+    async def call(self, name: str, args: dict[str, Any], ctx: Context) -> ToolResult:
+        assert self._session is not None
+        tool = name.removeprefix(self.prefix)
+        try:
+            result = await self._session.call_tool(tool, args)
+        except Exception as e:
+            log.warning("mcp_tool_error", extra={"domain": self.name, "tool": tool, "error": repr(e)})
+            return ToolResult(text=f"Erro ao chamar {tool} no {self.origem}: {e}", is_error=True)
+        parts = [getattr(c, "text", "") for c in getattr(result, "content", []) or []]
+        text = "\n".join(p for p in parts if p).strip()
+        structured = getattr(result, "structured_content", None)
+        if not text and structured:
+            text = str(structured)
+        return ToolResult(text=text, is_error=bool(getattr(result, "is_error", False)))
+
+    async def extra_context(self) -> str:
+        """Prompt padrão do servidor, se houver (o HA explica as tools expostas). Opcional."""
+        assert self._session is not None
+        try:
+            prompts = await self._session.list_prompts()
+            if not prompts.prompts:
+                return ""
+            got = await self._session.get_prompt(prompts.prompts[0].name)
+            texts = [getattr(m.content, "text", "") for m in getattr(got, "messages", []) or []]
+            return "\n".join(t for t in texts if t).strip()
+        except Exception:
+            log.debug("mcp_prompt_unavailable", extra={"domain": self.name}, exc_info=True)
+            return ""

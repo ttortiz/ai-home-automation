@@ -2,6 +2,25 @@
 
 Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [documento de visão](visao.md).
 
+## 2026-12-08: Integrações pessoais por quem está falando
+
+Pedido do Thiago: conectar MCPs externos (e-mail, agenda) por pessoa, usando a identificação de voz para saber de quem é o pedido.
+
+1. **`config/pessoal.yaml` fora do Git e fora da imagem**, com exemplo versionado (`config/pessoal.example.yaml`). Ele tem os segredos das integrações. A pasta `config/` passou a ser montada no container, o que também dispensa o rebuild para mudar instruções. O `.env` continua com a infraestrutura (banco, chaves do Claude e do HA).
+2. **Domínio MCP genérico** (`app/domains/mcp.py`). A casa passou a ser um caso dele.
+3. **Quem pede define as tools.** Voz reconhecida: as integrações da pessoa e as compartilhadas. Voz não reconhecida: só as compartilhadas. Na página de teste, vale o usuário do canal.
+4. **Tools do histórico continuam declaradas.** Se outra pessoa falar no meio da conversa, as tools usadas antes continuam declaradas (a API exige), mas a chamada volta como indisponível.
+
+## 2026-12-07: Identificar quem está falando pela voz
+
+Pedido do Thiago: o assistente saber se quem fala é ele ou a Leila, como algo separado da transcrição e que dê para desligar.
+
+1. **Transcrição continua a do HA (Cloud).** A integração ganhou uma entidade de fala para texto que repassa o áudio à transcrição escolhida e manda uma cópia ao serviço de voz. O tempo de resposta fica o mesmo: a identificação começa quando a fala termina, em paralelo com o fim da transcrição, e o agente de conversa espera no máximo 1,5 s por ela.
+2. **Serviço `voz` local, no mesmo repositório e em container próprio**, com o ECAPA do SpeechBrain (CPU). Fica fora da imagem do orquestrador para não carregar o PyTorch nela, e sobe só com `COMPOSE_PROFILES=voz`.
+3. **O nome vai no campo `falante`**, não na identidade. O usuário continua `Casa (voz)` e a conversa não se quebra quando a outra pessoa responde; o orquestrador põe `[Falando: Nome]` antes do texto.
+4. **Cadastro conversando com o assistente**, pedido pelo Thiago: "quero cadastrar uma nova pessoa", ele pergunta o nome e pede 10 frases, uma a uma. O LLM só começa o cadastro (tool `voz__cadastrar_voz`); o roteiro das frases é do orquestrador, sem LLM, e a gravação de cada resposta chega pelo `voz_clip`. O campo `continuar` da resposta faz o BOX voltar a ouvir sem a palavra de ativação. A página do serviço `voz` continua como alternativa para marcar falas do dia a dia. Em ambos os casos são gravações do próprio BOX: mesmo microfone e mesma sala do uso real.
+5. **Não é autenticação.** Serve para personalizar; ações sensíveis continuam pedindo confirmação. Ver [guia](guia-identificar-falante.md).
+
 ## 2026-12-07: Aviso de pesquisa e busca obrigatória
 
 Pedido do Thiago depois de olhar o log do dia: o agente de entrada perguntava "quer que eu pesquise?" e, numa vez, o especialista respondeu de memória enquanto o agente dizia "pela minha pesquisa".
@@ -58,6 +77,6 @@ Sugestões menores mantidas: memória só de sessão na v1, 15 a 20 frases de te
 - Usuário dedicado `orquestrador`, não administrador. Read-only ligado na etapa de consultas.
 - A ser validado: autenticação com long-lived access token como `Authorization: Bearer`. A documentação atual descreve OAuth 2.0 com PKCE; OAuth é o plano B.
 
-## Aviso de pesquisa falado na hora (integração 0.4.0)
+## Aviso de pesquisa falado na hora (integração 0.5.0)
 
 Com o streaming de TTS, o aviso "Estou pesquisando…" só tocava no fim do processamento, colado na resposta. Agora, quando o pedido vem de um satélite (BOX-3) e o orquestrador manda uma fala intermediária, a integração encerra o pedido na hora com o aviso como resposta, e o satélite fala já. A integração continua lendo o orquestrador em segundo plano, espera o satélite voltar a "idle" (para não cortar o aviso) e fala a resposta com `assist_satellite.announce`, sem o som de aviso. Se a resposta for uma pergunta, usa `assist_satellite.start_conversation`, que reabre o microfone; a réplica chega numa conversa nova do HA, então a integração guarda a sessão do orquestrador por satélite por 2 minutos. Sem satélite (chat de texto), nada muda: só a resposta final.

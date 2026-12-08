@@ -1,0 +1,157 @@
+"""Configuração pessoal: integrações (MCPs) de cada pessoa da casa, com segredos.
+
+Fica em config/pessoal.yaml, fora do Git (ver config/pessoal.example.yaml). O
+orquestrador descobre quem está pedindo (pela voz ou pelo usuário do canal) e
+oferece ao LLM só as integrações dessa pessoa, mais as compartilhadas. Assim
+"quais são os meus compromissos?" olha a agenda de quem perguntou.
+
+O arquivo é relido quando muda, sem reiniciar o container.
+"""
+
+import logging
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from app.contracts import Context, ToolResult, ToolSpec
+from app.domains.mcp import McpDomain
+
+log = logging.getLogger(__name__)
+
+_DOMINIO = re.compile(r"^[a-z][a-z0-9_]{0,19}$")
+# Nomes que já são de domínios do sistema.
+_RESERVADOS = {"casa", "voz", "pesquisa"}
+
+
+def slug(nome: str) -> str:
+    t = unicodedata.normalize("NFKD", (nome or "").lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "-", t).strip("-")
+
+
+@dataclass
+class Mcp:
+    nome: str
+    url: str
+    headers: dict[str, str] = field(default_factory=dict)
+    instrucoes: str = ""
+
+
+@dataclass
+class Pessoa:
+    id: str
+    nome: str
+    instrucoes: str = ""
+    mcp: list[Mcp] = field(default_factory=list)
+
+
+def _mcps(itens: list[dict[str, Any]] | None, onde: str) -> list[Mcp]:
+    out = []
+    for i in itens or []:
+        nome = str(i.get("nome", ""))
+        if not _DOMINIO.match(nome) or nome in _RESERVADOS:
+            raise ValueError(f"{onde}: nome de MCP inválido '{nome}' (minúsculas, números e _, até 20 letras).")
+        if not i.get("url"):
+            raise ValueError(f"{onde}: o MCP '{nome}' precisa de url.")
+        headers = {str(k): str(v) for k, v in (i.get("headers") or {}).items()}
+        out.append(Mcp(nome, str(i["url"]), headers, str(i.get("instrucoes") or "").strip()))
+    return out
+
+
+def carregar(dados: dict[str, Any]) -> tuple[dict[str, Pessoa], list[Mcp]]:
+    pessoas = {}
+    for pid, p in (dados.get("pessoas") or {}).items():
+        p = p or {}
+        pessoas[slug(pid)] = Pessoa(
+            id=slug(pid),
+            nome=str(p.get("nome") or pid),
+            instrucoes=str(p.get("instrucoes") or "").strip(),
+            mcp=_mcps(p.get("mcp"), f"pessoas.{pid}"),
+        )
+    compartilhado = _mcps((dados.get("compartilhado") or {}).get("mcp"), "compartilhado")
+    return pessoas, compartilhado
+
+
+class ConfigPessoal:
+    def __init__(self, arquivo: Path) -> None:
+        self.arquivo = arquivo
+        self._mtime: float | None = None
+        self.pessoas: dict[str, Pessoa] = {}
+        self.compartilhado: list[Mcp] = []
+
+    def _recarregar(self) -> None:
+        try:
+            mtime = self.arquivo.stat().st_mtime
+        except FileNotFoundError:
+            self.pessoas, self.compartilhado, self._mtime = {}, [], None
+            return
+        if mtime == self._mtime:
+            return
+        try:
+            dados = yaml.safe_load(self.arquivo.read_text(encoding="utf-8")) or {}
+            self.pessoas, self.compartilhado = carregar(dados)
+            log.info("config_pessoal_carregada", extra={"pessoas": sorted(self.pessoas), "compartilhado": [m.nome for m in self.compartilhado]})
+        except Exception as e:  # um erro no arquivo não pode derrubar o assistente
+            log.error("config_pessoal_invalida", extra={"error": str(e)})
+        self._mtime = mtime
+
+    def pessoa(self, nome: str | None) -> Pessoa | None:
+        self._recarregar()
+        if not nome:
+            return None
+        s = slug(nome)
+        return self.pessoas.get(s) or next((p for p in self.pessoas.values() if slug(p.nome) == s), None)
+
+    def providers(self, nome: str | None, identificado: bool) -> list:
+        """Domínios para quem está pedindo: uma nota sobre a pessoa, os MCPs dela e
+        os compartilhados. `identificado` é falso quando a voz não foi reconhecida."""
+        p = self.pessoa(nome)
+        out: list = []
+        if p:
+            out.append(NotaPessoal(p))
+        elif self.pessoas and not identificado:
+            out.append(NotaPessoal(None))
+        mcps = [(m, p) for m in (p.mcp if p else [])] + [(m, None) for m in self.compartilhado]
+        for m, dono in mcps:
+            de = f" de {dono.nome}" if dono else " (compartilhado, de todos da casa)"
+            texto = f"Domínio {m.nome}{de}: as tools com prefixo {m.nome}__ vêm daí."
+            out.append(McpDomain(m.nome, m.url, m.headers, f"{texto} {m.instrucoes}".strip()))
+        return out
+
+
+class NotaPessoal:
+    """Sem tools: só diz ao LLM quem está pedindo e as preferências da pessoa."""
+
+    name = "pessoal"
+
+    def __init__(self, pessoa: Pessoa | None) -> None:
+        if pessoa:
+            self.instructions = (
+                f"Quem está pedindo é {pessoa.nome}. \"Meu\", \"minha\", \"eu\" se referem a {pessoa.nome}, "
+                f"e as integrações pessoais abaixo são de {pessoa.nome}."
+                + (f"\nSobre {pessoa.nome}: {pessoa.instrucoes}" if pessoa.instrucoes else "")
+            )
+        else:
+            self.instructions = (
+                "Não foi possível saber quem está pedindo, então as integrações pessoais (agenda, e-mail...) "
+                "não estão disponíveis agora. Se pedirem algo pessoal, diga que não reconheceu a voz."
+            )
+
+    async def __aenter__(self) -> "NotaPessoal":
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        return None
+
+    async def list_tools(self) -> list[ToolSpec]:
+        return []
+
+    async def call(self, name: str, args: dict[str, Any], ctx: Context) -> ToolResult:
+        return ToolResult(text="Sem tools.", is_error=True)
+
+    async def extra_context(self) -> str:
+        return ""

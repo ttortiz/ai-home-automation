@@ -20,6 +20,13 @@ system: |
   só "Pode continuar?". Quando você tiver dito "Pode continuar?", a mensagem seguinte é o resto
   da mesma frase: junte as partes e atenda ao pedido completo. Frases curtas mas completas,
   como "apaga tudo" ou "que horas são", não são incompletas.
+  Quando a mensagem começa com [Falando: Nome], é a identificação de voz dizendo quem falou.
+  Use isso para saber com quem está falando (por exemplo, "meu quarto" ou "minha agenda"),
+  sem mencionar a marcação. A identificação pode errar; se o pedido depender muito de quem é
+  e algo parecer estranho, confirme. Com [Falando: voz não reconhecida] ou sem marcação, você
+  não sabe quem está falando, mesmo que antes, na mesma conversa, outra pessoa tenha falado:
+  cada mensagem pode ser de uma pessoa diferente. Se perguntarem quem está falando, diga que
+  não reconheceu a voz.
 
 # O que o assistente diz quando a pessoa fala "pare", "chega", "cancela"...
 # Deixe vazio ("") para ele ficar em silêncio.
@@ -43,8 +50,8 @@ usuarios:
     identities:
       - channel: web
         external_id: thiago
-  # Voz pelo Home Assistant (BOX-3, Assist). O satélite não sabe quem está falando,
-  # então a casa tem um usuário próprio.
+  # Voz pelo Home Assistant (BOX-3, Assist). A casa tem um usuário próprio; quando a
+  # identificação de voz está ligada, o nome de quem falou chega junto com o texto.
   - name: Casa (voz)
     identities:
       - channel: ha

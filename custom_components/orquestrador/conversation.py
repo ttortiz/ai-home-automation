@@ -18,7 +18,7 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .client import OrquestradorError, stream_message
-from .const import CONF_API_TOKEN, CONF_URL, CONF_USER_ID, DOMAIN
+from .const import CONF_API_TOKEN, CONF_URL, CONF_USER_ID, DOMAIN, VOZ_ESPERA_S
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -100,11 +100,15 @@ class OrquestradorAgent(conversation.ConversationEntity, conversation.AbstractCo
         data = self.entry.data
         conv_id = chat_log.conversation_id
         satellite_id = user_input.satellite_id
+        # Quem falou e o id da gravação, se a fala veio pela entidade com identificação ligada.
+        voz = await self.entry.runtime_data.obter(VOZ_ESPERA_S)
         events = stream_message(
             async_get_clientsession(self.hass),
             data[CONF_URL], data[CONF_API_TOKEN], data[CONF_USER_ID],
             user_input.text, self._session_for(conv_id, satellite_id),
+            (voz.get("nome") or "") if voz else None, voz.get("clip") if voz else None,
         )
+        continuar = False
 
         text = ""
         try:
@@ -121,10 +125,14 @@ class OrquestradorAgent(conversation.ConversationEntity, conversation.AbstractCo
                     return self._result(user_input, chat_log, text, keep_listening=False)
                 if event.get("tipo") == "fim":
                     text = self._final_text(event, conv_id)
+                    continuar = bool(event.get("continuar"))
         except OrquestradorError as err:
             _LOGGER.warning("Falha no orquestrador: %s", err)
             text = str(err)
-        return self._result(user_input, chat_log, text, keep_listening=expects_reply(text))
+        # Se a resposta for uma pergunta, o satélite volta a ouvir sem wake word.
+        # O orquestrador também pode pedir isso (cadastro de voz, frase a frase).
+        keep = bool(text) and (continuar or expects_reply(text))
+        return self._result(user_input, chat_log, text, keep_listening=keep)
 
     def _final_text(self, event: dict, conv_id: str) -> str:
         if sid := event.get("session_id"):
@@ -151,25 +159,25 @@ class OrquestradorAgent(conversation.ConversationEntity, conversation.AbstractCo
         return conversation.ConversationResult(
             response=response,
             conversation_id=chat_log.conversation_id,
-            # Se a resposta for uma pergunta, o satélite volta a ouvir sem wake word.
             continue_conversation=keep_listening,
         )
 
     async def _announce_later(
         self, events: AsyncIterator[dict], conv_id: str, satellite_id: str
     ) -> None:
-        text = ""
+        text, continuar = "", False
         try:
             async for event in events:
                 if event.get("tipo") == "fim":
                     text = self._final_text(event, conv_id)
+                    continuar = bool(event.get("continuar"))
         except OrquestradorError as err:
             _LOGGER.warning("Falha no orquestrador: %s", err)
             text = str(err)
         if not text:
             return
         await self._wait_idle(satellite_id)
-        question = expects_reply(text)
+        question = continuar or expects_reply(text)
         if question and (sid := self._sessions.get(conv_id)):
             self._handoff[satellite_id] = (sid, time.monotonic())
         try:

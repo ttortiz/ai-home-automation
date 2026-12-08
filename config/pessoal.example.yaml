@@ -1,0 +1,47 @@
+# Configuração pessoal: integrações de cada pessoa da casa. TEM SEGREDOS.
+# Copie para config/pessoal.yaml (que fica fora do Git) e preencha.
+# O orquestrador relê o arquivo quando ele muda; não precisa reiniciar.
+#
+# Como funciona: o orquestrador descobre quem está pedindo (pela voz, ou pelo
+# usuário do canal na página de teste) e oferece ao assistente só as integrações
+# dessa pessoa, mais as compartilhadas. "Quais são os meus compromissos?" olha a
+# agenda de quem perguntou. Se a voz não for reconhecida, só as compartilhadas.
+#
+# Cada MCP é um servidor MCP por HTTP (Streamable HTTP). `nome` vira o prefixo das
+# tools (agenda__list_events): minúsculas, números e _, até 20 letras. Use o mesmo
+# nome para o mesmo tipo de integração em cada pessoa (todo mundo tem "agenda").
+
+pessoas:
+  # A chave é o nome da pessoa como foi cadastrado na voz (sem acento, minúsculo).
+  thiago:
+    nome: Thiago
+    # Opcional: o que o assistente deve saber sobre a pessoa.
+    instrucoes: |
+      Prefere respostas bem curtas. Trabalha de casa às segundas e sextas.
+    mcp:
+      - nome: agenda
+        url: https://exemplo.com/mcp/calendar
+        headers:
+          Authorization: Bearer COLE_O_TOKEN_AQUI
+        instrucoes: Google Calendar do Thiago.
+      - nome: email
+        url: https://exemplo.com/mcp/gmail
+        headers:
+          Authorization: Bearer COLE_O_TOKEN_AQUI
+        instrucoes: Gmail do Thiago. Só leia; antes de enviar qualquer e-mail, confirme.
+
+  leila:
+    nome: Leila
+    mcp:
+      - nome: agenda
+        url: https://exemplo.com/mcp/calendar-leila
+        headers:
+          Authorization: Bearer COLE_O_TOKEN_AQUI
+        instrucoes: Google Calendar da Leila.
+
+# Integrações que qualquer pessoa da casa pode usar, mesmo sem a voz reconhecida.
+compartilhado:
+  mcp: []
+  #  - nome: mercado
+  #    url: http://192.168.0.19:9000/mcp
+  #    instrucoes: Lista de compras da casa.

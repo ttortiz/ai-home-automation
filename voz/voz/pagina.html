@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadastro de vozes</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 2rem; }
+  .linha { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .6rem 0; border-bottom: 1px solid #eee; }
+  .linha .info { flex: 1 1 260px; } .muted { color: #777; font-size: .9rem; }
+  button { padding: .35rem .7rem; border-radius: 6px; border: 1px solid #bbb; background: #f6f6f6; cursor: pointer; }
+  button.ok { background: #e7f6ea; border-color: #8c8; } input { padding: .35rem; }
+  .tag { padding: .1rem .45rem; border-radius: 4px; background: #eef; font-size: .85rem; }
+</style>
+</head>
+<body>
+<h1>Cadastro de vozes</h1>
+<p class="muted">Fale alguns pedidos no BOX-3 (uns 10 por pessoa, de frases variadas), atualize esta página e marque de quem é cada gravação. Quanto mais amostras, melhor a identificação.</p>
+<p>Token (API_TOKEN do .env): <input id="token" type="password" size="40"></p>
+
+<h2>Pessoas cadastradas</h2>
+<div id="pessoas" class="muted">Carregando…</div>
+<p class="muted">Nova pessoa: marque uma gravação com "Outra…" e digite o nome.</p>
+
+<h2>Falas recentes <button id="atualizar">Atualizar</button></h2>
+<div id="recentes"></div>
+
+<h2>Cadastrar por arquivo (opcional)</h2>
+<p class="muted">Um WAV de 30 segundos falando normalmente, gravado perto do BOX se possível.</p>
+<p>Pessoa: <input id="arqPessoa" placeholder="thiago" size="12"> <input id="arqArquivo" type="file" accept=".wav,audio/wav"> <button id="arqEnviar">Enviar</button> <span id="arqStatus" class="muted"></span></p>
+
+<script>
+const $ = (id) => document.getElementById(id);
+$("token").value = localStorage.getItem("vozToken") || "";
+$("token").onchange = () => { localStorage.setItem("vozToken", $("token").value); carregar(); };
+let pessoas = [];
+
+async function api(path, opts = {}) {
+  opts.headers = { ...(opts.headers || {}), "X-API-Key": $("token").value };
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.status);
+  return r;
+}
+
+function slug(nome) {
+  return nome.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+async function carregar() {
+  try {
+    pessoas = await (await api("/v1/pessoas")).json();
+    $("pessoas").innerHTML = pessoas.length ? "" : "Ninguém ainda.";
+    for (const p of pessoas) {
+      const d = document.createElement("div"); d.className = "linha";
+      d.innerHTML = `<div class="info"><b>${p.nome}</b> <span class="muted">(${p.id}) · ${p.amostras} amostra(s)</span></div>`;
+      const b = document.createElement("button"); b.textContent = "Apagar cadastro";
+      b.onclick = async () => { if (confirm(`Apagar a voz de ${p.nome}?`)) { await api(`/v1/pessoas/${p.id}`, { method: "DELETE" }); carregar(); } };
+      d.append(b); $("pessoas").append(d);
+    }
+    const itens = await (await api("/v1/recentes")).json();
+    $("recentes").innerHTML = itens.length ? "" : '<p class="muted">Nenhuma fala guardada ainda. Fale com o BOX-3 com a identificação ligada.</p>';
+    for (const i of itens) $("recentes").append(linhaClip(i));
+  } catch (e) {
+    $("pessoas").textContent = "Não consegui carregar: " + e.message;
+  }
+}
+
+function linhaClip(i) {
+  const d = document.createElement("div"); d.className = "linha";
+  const quando = new Date(i.quando * 1000).toLocaleString("pt-BR");
+  const achou = i.nome ? `reconhecido: <b>${i.nome}</b> (${i.score})` : `não reconhecido${i.motivo ? " · " + i.motivo : ""}`;
+  const scores = Object.entries(i.scores || {}).map(([k, v]) => `${k} ${v}`).join(", ");
+  d.innerHTML = `<div class="info">${quando} · ${i.segundos}s<br><span class="muted">${achou}${scores ? " · " + scores : ""}</span>
+    ${i.cadastrado_como ? `<br><span class="tag">amostra de ${i.cadastrado_como}</span>` : ""}</div>`;
+  const ouvir = document.createElement("button"); ouvir.textContent = "▶ Ouvir";
+  ouvir.onclick = async () => { const b = await (await api(`/v1/recentes/${i.clip}.wav`)).blob(); new Audio(URL.createObjectURL(b)).play(); };
+  d.append(ouvir);
+  if (!i.cadastrado_como) {
+    for (const p of pessoas) {
+      const b = document.createElement("button"); b.className = "ok"; b.textContent = `É ${p.nome}`;
+      b.onclick = () => marcar(i.clip, p.id);
+      d.append(b);
+    }
+    const outra = document.createElement("button"); outra.textContent = "Outra…";
+    outra.onclick = () => { const nome = prompt("Nome da pessoa:"); if (nome) marcar(i.clip, slug(nome), nome); };
+    d.append(outra);
+  }
+  const apagar = document.createElement("button"); apagar.textContent = "Descartar";
+  apagar.onclick = async () => { await api(`/v1/recentes/${i.clip}`, { method: "DELETE" }); carregar(); };
+  d.append(apagar);
+  return d;
+}
+
+async function marcar(clip, id, nome) {
+  const q = nome ? `?nome=${encodeURIComponent(nome)}` : "";
+  try { await api(`/v1/pessoas/${id}/gravacoes/${clip}${q}`, { method: "POST" }); carregar(); }
+  catch (e) { alert("Não deu certo: " + e.message); }
+}
+
+$("atualizar").onclick = carregar;
+$("arqEnviar").onclick = async () => {
+  const f = $("arqArquivo").files[0], id = slug($("arqPessoa").value || "");
+  if (!f || !id) { $("arqStatus").textContent = "Escolha a pessoa e o arquivo."; return; }
+  try {
+    const r = await (await api(`/v1/pessoas/${id}/arquivo?nome=${encodeURIComponent($("arqPessoa").value)}`, { method: "POST", body: f })).json();
+    $("arqStatus").textContent = `Pronto: ${r.amostras} amostra(s).`; carregar();
+  } catch (e) { $("arqStatus").textContent = "Erro: " + e.message; }
+};
+carregar();
+</script>
+</body>
+</html>

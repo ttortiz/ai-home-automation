@@ -10,12 +10,29 @@ services:
         APP_VERSION: ${APP_VERSION:-desconhecida}
     network_mode: host
     env_file: .env
+    # config/ vem do Mac, não da imagem: assim o config/pessoal.yaml (segredos, fora do
+    # Git) não entra na imagem, e editar os arquivos não exige rebuild.
+    volumes:
+      - ./config:/srv/config:ro
     environment:
       TZ: America/Sao_Paulo
       DATABASE_URL: postgresql+asyncpg://nucleo:${POSTGRES_PASSWORD:-nucleo}@127.0.0.1:5432/nucleo
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+
+  # Identificação de quem fala (opcional). Só sobe com COMPOSE_PROFILES=voz no .env.
+  # O HA manda o áudio de cada pedido para cá; o cadastro das vozes é em http://<mac>:8100.
+  voz:
+    build: ./voz
+    profiles: [voz]
+    network_mode: host
+    env_file: .env
+    environment:
+      TZ: America/Sao_Paulo
+    volumes:
+      - vozdata:/data
     restart: unless-stopped
 
   db:
@@ -37,3 +54,5 @@ services:
 
 volumes:
   pgdata:
+  # Modelo baixado, vozes cadastradas e as últimas falas (para o cadastro).
+  vozdata:
