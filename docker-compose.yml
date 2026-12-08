@@ -18,6 +18,19 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Identificação de quem fala (opcional). Só sobe com COMPOSE_PROFILES=voz no .env.
+  # O HA manda o áudio de cada pedido para cá; o cadastro das vozes é em http://<mac>:8100.
+  voz:
+    build: ./voz
+    profiles: [voz]
+    network_mode: host
+    env_file: .env
+    environment:
+      TZ: America/Sao_Paulo
+    volumes:
+      - vozdata:/data
+    restart: unless-stopped
+
   db:
     image: postgres:16-alpine
     environment:
@@ -37,3 +50,5 @@ services:
 
 volumes:
   pgdata:
+  # Modelo baixado, vozes cadastradas e as últimas falas (para o cadastro).
+  vozdata:

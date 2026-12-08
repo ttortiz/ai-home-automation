@@ -14,6 +14,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 
 from app.agents.pesquisa import WEB_SEARCH, PesquisaAgent
+from app.agents.voz import CadastroVoz, VozClient, VozDomain
 from app.contracts import InboundMessage, Reply
 from app.db import Database
 from app.domains.casa import CasaDomain, ha_reachable
@@ -56,9 +57,13 @@ def build_orchestrator(settings: Settings, db: Database, config: dict) -> Orches
         server_tools=[WEB_SEARCH],
     )
 
+    cadastro = CadastroVoz(VozClient(settings.voz_url, settings.api_token)) if settings.voz_enabled else None
+
     def providers():
         # Ordem fixa: a lista de tools faz parte do prefixo do cache.
         items = [CasaDomain(settings.ha_mcp_url, settings.ha_token, casa_instructions)]
+        if cadastro:
+            items.append(VozDomain(cadastro))
         if settings.pesquisa_enabled:
             items.append(PesquisaAgent(pesquisa_llm))
         return items
@@ -69,6 +74,7 @@ def build_orchestrator(settings: Settings, db: Database, config: dict) -> Orches
         max_rounds=settings.max_tool_rounds,
         today=lambda: datetime.now(tz).date(),
         version=settings.app_version,
+        cadastro=cadastro,
     )
 
 

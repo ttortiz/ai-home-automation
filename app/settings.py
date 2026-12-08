@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     pesquisa_model: str = "claude-sonnet-5-5"
     pesquisa_effort: str = "low"
 
+    # Serviço de identificação de voz (container `voz`). Ligado, o assistente ganha
+    # as tools de cadastro de voz por conversa.
+    voz_enabled: bool = False
+    voz_url: str = "http://127.0.0.1:8100"
+
     # Acesso à API: token compartilhado enviado no header X-API-Key.
     api_token: str = ""
 

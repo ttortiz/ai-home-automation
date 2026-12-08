@@ -1,0 +1,5 @@
+# torch e torchaudio vêm do índice CPU do PyTorch (ver Dockerfile).
+speechbrain>=1.0,<2
+fastapi>=0.115
+uvicorn[standard]>=0.30
+numpy>=1.26

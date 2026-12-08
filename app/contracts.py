@@ -13,6 +13,11 @@ class InboundMessage(BaseModel):
     external_user_id: str = Field(examples=["thiago"])
     session_id: str | None = None
     text: str = Field(min_length=1, max_length=4000)
+    # Quem falou, quando o canal sabe (identificação de voz do HA). Não muda a
+    # identidade nem a conversa: só avisa o assistente com quem ele está falando.
+    falante: str | None = Field(default=None, max_length=60)
+    # Gravação desta fala no serviço de voz, usada no cadastro de voz por conversa.
+    voz_clip: str | None = Field(default=None, max_length=40)
 
 
 class ActionLog(BaseModel):
@@ -32,6 +37,8 @@ class Reply(BaseModel):
     actions: list[ActionLog] = []
     # O usuário pediu para parar: o canal não deve falar nada.
     silencio: bool = False
+    # O canal deve voltar a ouvir sem a palavra de ativação (ex.: cadastro de voz).
+    continuar: bool = False
 
 
 class ToolSpec(BaseModel):
@@ -49,6 +56,10 @@ class ToolResult:
     # Chamadas de LLM feitas por um agente especialista para produzir o resultado,
     # para o custo entrar na conta do pedido.
     usage: list["LLMResponse"] = field(default_factory=list)
+    # Quando preenchido, o orquestrador encerra o pedido e fala este texto exato,
+    # sem passar de novo pelo LLM (ex.: a primeira frase do cadastro de voz).
+    resposta_final: str | None = None
+    continuar: bool = False
 
 
 @dataclass

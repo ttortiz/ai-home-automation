@@ -393,3 +393,21 @@ async def test_research_without_search_is_flagged():
     agent = PesquisaAgent(ScriptedLLM([text_turn("De memória.")]))
     result = await agent.call(TOOL_NAME, {"pergunta": "builds de Spiritborn"}, Context(user_id=1, session_id="s", channel="web"))
     assert result.text.startswith("De memória.") and NO_SEARCH_NOTE in result.text
+
+
+async def test_speaker_goes_with_the_text_and_can_change_mid_conversation(db):
+    llm = ScriptedLLM([text_turn("Oi, Thiago."), text_turn("Oi, Leila.")])
+    orch = make(db, llm, FakeCasa())
+    r1 = await orch.handle(InboundMessage(channel="web", external_user_id="thiago", text="oi", falante="Thiago"))
+    assert llm.seen[0]["messages"][-1]["content"][0]["text"] == "[Falando: Thiago] oi"
+    # A outra pessoa responde na mesma conversa: a sessão continua, só muda quem fala.
+    r2 = await orch.handle(InboundMessage(channel="web", external_user_id="thiago", text="oi", falante="Leila", session_id=r1.session_id))
+    assert r2.session_id == r1.session_id
+    texts = [m["content"][0]["text"] for m in llm.seen[1]["messages"] if m["role"] == "user"]
+    assert texts == ["[Falando: Thiago] oi", "[Falando: Leila] oi"]
+
+
+async def test_without_speaker_text_is_unchanged(db):
+    llm = ScriptedLLM([text_turn("Oi.")])
+    await make(db, llm, FakeCasa()).handle(InboundMessage(channel="web", external_user_id="thiago", text="oi"))
+    assert llm.seen[0]["messages"][-1]["content"][0]["text"] == "oi"
