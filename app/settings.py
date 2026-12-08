@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     app_version: str = "desconhecida"
 
     assistant_config: Path = Path("config/assistente.yaml")
+    # Integrações por pessoa, com segredos. Fora do Git (ver config/pessoal.example.yaml).
+    pessoal_config: Path = Path("config/pessoal.yaml")
     max_tool_rounds: int = 8
     log_level: str = "INFO"
     timezone: str = "America/Sao_Paulo"

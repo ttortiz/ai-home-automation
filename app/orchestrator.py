@@ -14,8 +14,8 @@ from typing import Any, Awaitable, Callable
 
 from sqlalchemy import select
 
-from app.contracts import ActionLog, Context, InboundMessage, LLMClient, LLMResponse, Reply, ToolCall, ToolProvider, ToolResult
-from app.db import Action, ChatSession, Database, Message, resolve_user
+from app.contracts import ActionLog, Context, InboundMessage, LLMClient, LLMResponse, Reply, ToolCall, ToolProvider, ToolResult, ToolSpec
+from app.db import Action, ChatSession, Database, Message, User, resolve_user
 from app.llm.anthropic_client import LLMError
 from app.turns import CONTINUE_TEXT, is_cut_off, is_stop
 
@@ -39,6 +39,7 @@ class Orchestrator:
         today: Callable[[], date] = date.today,
         version: str = "",
         cadastro=None,
+        pessoal=None,
     ) -> None:
         self.db = db
         self.llm = llm
@@ -49,6 +50,11 @@ class Orchestrator:
         self.version = version
         # Cadastro de voz por conversa (app.agents.voz.CadastroVoz), se o serviço de voz estiver ligado.
         self.cadastro = cadastro
+        # Integrações por pessoa (app.pessoal.ConfigPessoal), escolhidas por quem pede.
+        self.pessoal = pessoal
+        # Toda tool já vista, por nome, para declarar as que estão no histórico de uma
+        # conversa mas não valem para quem pede agora (outra pessoa falou antes).
+        self._specs: dict[str, ToolSpec] = {}
         # Últimas tools vistas por domínio. Se um domínio cair no meio de uma
         # conversa, o histórico ainda tem tool_use dele e a API exige que essas
         # tools continuem declaradas; as chamadas então voltam com erro.
@@ -127,17 +133,44 @@ class Orchestrator:
                 log.info("cut_off", extra={"session_id": chat.id})
                 return Reply(session_id=chat.id, text=CONTINUE_TEXT)
 
+            extra = []
+            if self.pessoal:
+                if msg.falante:
+                    extra = self.pessoal.providers(msg.falante, identificado=True)
+                elif msg.falante == "":
+                    extra = self.pessoal.providers(None, identificado=False)
+                else:
+                    user = await db.get(User, user_id)
+                    extra = self.pessoal.providers(user.name if user else None, identificado=True)
+
             actions: list[ActionLog] = []
             async with AsyncExitStack() as stack:
-                tools, owner, notes = await self._open_providers(stack)
+                tools, owner, notes = await self._open_providers(stack, extra)
+                tools = self._with_history_tools(tools, history)
                 system = self._system_prompt(notes)
                 text, continuar = await self._loop(db, ctx, system, history, tools, owner, actions, on_text)
             await db.commit()
             return Reply(session_id=chat.id, text=text, actions=actions, continuar=continuar)
 
-    async def _open_providers(self, stack: AsyncExitStack):
+    def _with_history_tools(self, tools: list[ToolSpec], history: list[dict[str, Any]]) -> list[ToolSpec]:
+        """A API exige declaradas as tools usadas no histórico. Se a agenda do Thiago
+        foi usada e agora quem fala é a Leila (ou alguém não reconhecido), as tools dele
+        continuam declaradas, mas a chamada volta como indisponível."""
+        declared = {t.name for t in tools}
+        used = {
+            b.get("name")
+            for m in history if m["role"] == "assistant" and isinstance(m["content"], list)
+            for b in m["content"] if isinstance(b, dict) and b.get("type") == "tool_use"
+        }
+        missing = sorted(n for n in used - declared if n)
+        return tools + [
+            self._specs.get(n) or ToolSpec(name=n, description="Indisponível agora.", input_schema={"type": "object"})
+            for n in missing
+        ]
+
+    async def _open_providers(self, stack: AsyncExitStack, extra: list | None = None):
         tools, owner, notes = [], {}, []
-        for provider in self.providers():
+        for provider in [*self.providers(), *(extra or [])]:
             try:
                 await stack.enter_async_context(provider)
                 specs = await provider.list_tools()
@@ -151,6 +184,7 @@ class Orchestrator:
                 tools.extend(self._tool_cache.get(provider.name, []))
                 continue
             self._tool_cache[provider.name] = specs
+            self._specs.update({t.name: t for t in specs})
             tools.extend(specs)
             owner.update({t.name: provider for t in specs})
             if provider.instructions:

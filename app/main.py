@@ -20,6 +20,7 @@ from app.db import Database
 from app.domains.casa import CasaDomain, ha_reachable
 from app.llm.anthropic_client import AnthropicLLM
 from app.orchestrator import Orchestrator, UnknownIdentity
+from app.pessoal import ConfigPessoal
 from app.settings import Settings, get_settings, load_assistant_config
 
 WEB_PAGE = Path(__file__).parent / "channels" / "web" / "index.html"
@@ -75,6 +76,7 @@ def build_orchestrator(settings: Settings, db: Database, config: dict) -> Orches
         today=lambda: datetime.now(tz).date(),
         version=settings.app_version,
         cadastro=cadastro,
+        pessoal=ConfigPessoal(settings.pessoal_config),
     )
 
 
