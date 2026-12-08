@@ -16,13 +16,14 @@ from pydantic import BaseModel, Field
 
 from app.agents.pesquisa import WEB_SEARCH, PesquisaAgent
 from app.agents.voz import CadastroVoz, VozClient, VozDomain
+from app.cadastro import CadastroDomain, Convites, Ficha
 from app.channels.telegram import NotificarDomain, Notificador, TelegramApi, TelegramChannel
 from app.contracts import InboundMessage, Reply
 from app.db import Database
 from app.domains.casa import CasaDomain, ha_reachable
 from app.llm.anthropic_client import AnthropicLLM
 from app.orchestrator import Orchestrator, UnknownIdentity
-from app.pessoal import ConfigPessoal
+from app.pessoal import ConfigPessoal, slug
 from app.settings import Settings, get_settings, load_assistant_config
 
 WEB_PAGE = Path(__file__).parent / "channels" / "web" / "index.html"
@@ -47,7 +48,8 @@ def setup_logging(level: str) -> None:
 
 
 def build_orchestrator(
-    settings: Settings, db: Database, config: dict, pessoal: ConfigPessoal, notificador: Notificador | None = None
+    settings: Settings, db: Database, config: dict, pessoal: ConfigPessoal, notificador: Notificador | None = None,
+    cadastro_pessoa: CadastroDomain | None = None,
 ) -> Orchestrator:
     llm = AnthropicLLM(
         model=settings.llm_model,
@@ -65,6 +67,15 @@ def build_orchestrator(
     )
 
     cadastro = CadastroVoz(VozClient(settings.voz_url, settings.api_token)) if settings.voz_enabled else None
+    if cadastro and cadastro_pessoa:
+        # Depois da voz, o próximo passo de uma pessoa nova é conectar o Telegram.
+        async def depois_da_voz(nome: str) -> str:
+            p = pessoal.pessoa(nome)
+            if p and p.telegram:
+                return "Para revisar seus outros dados, diga: atualizar meus dados."
+            return "Agora vamos conectar seu Telegram. " + cadastro_pessoa.passo_a_passo(nome, voz=True)
+
+        cadastro.ao_terminar = depois_da_voz
 
     def providers():
         # Ordem fixa: a lista de tools faz parte do prefixo do cache.
@@ -73,6 +84,8 @@ def build_orchestrator(
             items.append(VozDomain(cadastro))
         if notificador and notificador.api:
             items.append(NotificarDomain(notificador))
+        if cadastro_pessoa:
+            items.append(cadastro_pessoa)
         if settings.pesquisa_enabled:
             items.append(PesquisaAgent(pesquisa_llm))
         return items
@@ -98,15 +111,28 @@ async def lifespan(app: FastAPI):
     await db.seed_users(config.get("usuarios", []))
     app.state.settings = settings
     app.state.db = db
-    pessoal = ConfigPessoal(settings.pessoal_config)
+    pessoal = ConfigPessoal(settings.pessoal_config, settings.timezone)
     telegram = TelegramApi(settings.telegram_bot_token) if settings.telegram_bot_token else None
     app.state.notificador = Notificador(telegram, pessoal)
-    app.state.orchestrator = build_orchestrator(settings, db, config, pessoal, app.state.notificador)
+    convites, ficha, cadastro_pessoa = Convites(), None, None
+    if telegram:
+        voz = VozClient(settings.voz_url, settings.api_token) if settings.voz_enabled else None
+
+        async def voz_cadastrada(nome: str) -> bool | None:
+            if voz is None:
+                return None
+            return any(slug(p["nome"]) == slug(nome) or p["id"] == slug(nome) for p in await voz.pessoas())
+
+        ficha = Ficha(pessoal, voz_cadastrada)
+        cadastro_pessoa = CadastroDomain(pessoal, convites, ficha, telegram, lambda: telegram.username)
+    app.state.orchestrator = build_orchestrator(settings, db, config, pessoal, app.state.notificador, cadastro_pessoa)
     if not settings.api_token:
         logging.getLogger(__name__).warning("api_token_missing")
     canal = None
     if telegram:
-        bot = TelegramChannel(telegram, app.state.orchestrator, pessoal, db, settings.telegram_sessao_min)
+        bot = TelegramChannel(
+            telegram, app.state.orchestrator, pessoal, db, settings.telegram_sessao_min, convites=convites, ficha=ficha
+        )
         canal = asyncio.create_task(bot.rodar())
     yield
     if canal:

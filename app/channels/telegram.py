@@ -27,6 +27,7 @@ CANAL = "telegram"
 LIMITE = 4096  # caracteres por mensagem no Telegram
 POLL_S = 50  # long polling: o Telegram segura a conexão até chegar algo
 NOVA = {"/start", "/nova", "/novo"}
+DADOS = {"/dados", "/meusdados"}
 
 
 def partes(texto: str, limite: int = LIMITE) -> list[str]:
@@ -51,6 +52,7 @@ class TelegramApi:
     def __init__(self, token: str, transport: httpx2.AsyncBaseTransport | None = None) -> None:
         self.base = f"https://api.telegram.org/bot{token}/"
         self.client = httpx2.AsyncClient(timeout=POLL_S + 15, transport=transport)
+        self.username = ""  # preenchido por quem_sou() quando o bot sobe
 
     async def _call(self, metodo: str, **params: Any) -> Any:
         r = await self.client.post(self.base + metodo, json=params)
@@ -74,6 +76,14 @@ class TelegramApi:
     async def digitando(self, chat_id: int) -> None:
         await self._call("sendChatAction", chat_id=chat_id, action="typing")
 
+    async def apagar(self, chat_id: int, message_id: int) -> None:
+        await self._call("deleteMessage", chat_id=chat_id, message_id=message_id)
+
+    async def quem_sou(self) -> str:
+        me = await self._call("getMe")
+        self.username = "@" + me["username"] if me.get("username") else ""
+        return self.username
+
     async def sem_webhook(self) -> None:
         # getUpdates não funciona se o bot tiver um webhook configurado.
         await self._call("deleteWebhook")
@@ -95,8 +105,14 @@ class Sessao:
 
 
 class TelegramChannel:
-    def __init__(self, api: TelegramApi, orquestrador, pessoal: ConfigPessoal, db, sessao_min: int = 30) -> None:
+    def __init__(
+        self, api: TelegramApi, orquestrador, pessoal: ConfigPessoal, db, sessao_min: int = 30,
+        convites=None, ficha=None,
+    ) -> None:
         self.api = api
+        # Cadastro (app.cadastro): códigos para conectar o Telegram e o roteiro de dados.
+        self.convites = convites
+        self.ficha = ficha
         self.orquestrador = orquestrador
         self.pessoal = pessoal
         self.db = db
@@ -111,9 +127,10 @@ class TelegramChannel:
         espera = 1.0
         try:
             await self.api.sem_webhook()
+            await self.api.quem_sou()
         except Exception as e:
-            log.warning("telegram_delete_webhook_failed", extra={"error": str(e)})
-        log.info("telegram_started")
+            log.warning("telegram_setup_failed", extra={"error": str(e)})
+        log.info("telegram_started", extra={"bot": self.api.username})
         while True:
             try:
                 updates = await self.api.updates(offset)
@@ -142,25 +159,51 @@ class TelegramChannel:
         try:
             pessoa = self.pessoal.por_telegram(user_id)
             if pessoa is None:
-                log.warning("telegram_unknown_user", extra={"telegram_id": user_id})
-                await self.api.enviar(
-                    chat_id,
-                    f"Ainda não conheço você. Seu ID do Telegram é {user_id}. "
-                    "Peça para colocarem esse número no config/pessoal.yaml.",
-                )
+                await self._desconhecido(chat_id, user_id, (msg.get("text") or "").strip())
                 return
             texto = (msg.get("text") or "").strip()
             if not texto:
                 await self.api.enviar(chat_id, "Por enquanto eu só entendo mensagens de texto.")
                 return
             async with self.travas.setdefault(chat_id, asyncio.Lock()):
-                await self._conversar(chat_id, user_id, pessoa, texto)
+                if self.ficha and texto.split()[0].split("@")[0].lower() in DADOS:
+                    await self.api.enviar(chat_id, self.ficha.iniciar(chat_id, pessoa))
+                elif self.ficha and self.ficha.ativo(chat_id):
+                    # Roteiro de dados em andamento: a mensagem é a resposta, sem LLM.
+                    r = await self.ficha.responder(chat_id, texto)
+                    if r.apagar_mensagem and "message_id" in msg:
+                        try:
+                            await self.api.apagar(chat_id, msg["message_id"])
+                        except Exception as e:
+                            log.warning("telegram_delete_failed", extra={"error": str(e)})
+                    await self.api.enviar(chat_id, r.texto)
+                else:
+                    await self._conversar(chat_id, user_id, pessoa, texto)
         except Exception:
             log.exception("telegram_handle_failed", extra={"telegram_id": user_id})
             try:
                 await self.api.enviar(chat_id, "Tive um problema para responder agora. Tenta de novo daqui a pouco?")
             except Exception:
                 pass
+
+    async def _desconhecido(self, chat_id: int, user_id: int, texto: str) -> None:
+        convite = self.convites.usar(texto) if self.convites else None
+        if convite is None:
+            log.warning("telegram_unknown_user", extra={"telegram_id": user_id})
+            await self.api.enviar(
+                chat_id,
+                "Ainda não conheço você. Se está se cadastrando, diga ao alto-falante da casa "
+                "\"Okay Nabu, conectar meu Telegram\" e mande aqui o código que ele falar. "
+                f"(Seu ID do Telegram é {user_id}.)",
+            )
+            return
+        self.pessoal.atualizar(convite.pid, {"telegram": user_id}, nome=convite.nome)
+        log.info("telegram_conectado", extra={"pessoa": convite.pid, "telegram_id": user_id})
+        texto = f"Oi, {convite.nome}! Seu Telegram está conectado. Agora você pode falar comigo por aqui."
+        pessoa = self.pessoal.por_telegram(user_id)
+        if self.ficha and pessoa:
+            texto += "\n\n" + self.ficha.iniciar(chat_id, pessoa)
+        await self.api.enviar(chat_id, texto)
 
     async def _conversar(self, chat_id: int, user_id: int, pessoa: Pessoa, texto: str) -> None:
         if texto.split()[0].split("@")[0].lower() in NOVA:

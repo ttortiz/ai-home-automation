@@ -26,6 +26,10 @@ O arquivo também diz quem mora na casa: os nomes vão para o assistente, e os c
 
 Lembrete: a identificação de voz não é uma senha, porque uma gravação engana. Por isso, nas `instrucoes` de integrações que agem (como enviar e-mail), peça confirmação antes.
 
+## Agenda sem servidor MCP
+
+Para só ler a agenda, basta o endereço secreto iCal no campo `agenda_ical` da pessoa (Google Agenda, iCloud e Outlook têm). A pessoa mesma preenche pelo Telegram, com "atualizar meus dados". Se ela tiver um MCP chamado `agenda`, ele tem prioridade.
+
 ## Servidores MCP
 
 O orquestrador fala com servidores MCP por HTTP (Streamable HTTP), com cabeçalhos fixos, como `Authorization: Bearer …`. Para o Google (Agenda, Gmail), o login OAuth fica com o servidor MCP. O caminho mais simples é rodar um servidor MCP do Google como mais um container no Mac mini e apontar a `url` para ele.

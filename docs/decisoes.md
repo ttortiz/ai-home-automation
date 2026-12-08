@@ -2,6 +2,15 @@
 
 Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [documento de visão](visao.md).
 
+## 2026-12-08: Cadastro da pessoa pelo Telegram
+
+Pedido da Leila: além da voz, o cadastro de uma pessoa tem outros dados, pedidos pelo Telegram com passo a passo; e um comando "atualizar meus dados" que vê o que falta no `pessoal.yaml`.
+
+1. **Voz pelo Nabu, o resto pelo Telegram.** No fim do cadastro de voz, o assistente fala um código de 6 dígitos (vale 30 minutos) para a pessoa mandar ao bot. Assim o Telegram se liga à pessoa sem ninguém copiar IDs.
+2. **Ficha com roteiro fixo, sem LLM**, como as frases da voz: cada campo tem pergunta, passo a passo e validação, e a resposta vai direto para o `pessoal.yaml` (com `ruamel.yaml`, mantendo comentários, e cópia em `.bak`). A pasta `config` passou a ser montada com escrita.
+3. **Campos de agora:** "sobre você" (`instrucoes`) e agenda pelo endereço secreto iCal (`agenda_ical`), lida pelo próprio orquestrador. Sem OAuth, só leitura. E-mail fica para quando houver um servidor MCP com login.
+4. **Mensagem com segredo é apagada** do Telegram depois de gravada.
+
 ## 2026-12-08: Dados pessoais só no pessoal.yaml
 
 Pedido da Leila, refazendo a ideia do PR 4 (fechado) sobre o `pessoal.yaml`, em vez de um `pessoal.env`.

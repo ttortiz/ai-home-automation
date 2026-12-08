@@ -68,6 +68,8 @@ class Context:
     user_id: int
     session_id: str
     channel: str
+    # Quem pediu, no canal (ex.: o ID do Telegram).
+    external_id: str = ""
 
 
 class ToolProvider(Protocol):

@@ -20,8 +20,8 @@ O token dá controle total do bot: trate como senha.
 ## 2. Liberar quem pode conversar
 
 1. Cada pessoa abre o bot no Telegram e manda qualquer mensagem.
-2. O bot responde "Ainda não conheço você. Seu ID do Telegram é 123456789…".
-3. Coloque esse número no `config/pessoal.yaml`, no campo `telegram` da pessoa:
+2. O bot responde "Ainda não conheço você…", com o ID do Telegram da pessoa.
+3. Coloque esse número no `config/pessoal.yaml`, no campo `telegram` da pessoa (ou use o código do Nabu, abaixo):
 
 ```yaml
 pessoas:
@@ -36,6 +36,25 @@ pessoas:
 O orquestrador relê o arquivo sozinho; não precisa reiniciar. Quem não está no arquivo só recebe o próprio ID, e mensagens em grupos são ignoradas.
 
 Confira em `http://localhost:8000/health`: o campo `telegram` lista quem pode receber mensagens.
+
+## Cadastrar uma pessoa nova
+
+A voz é cadastrada pelo alto-falante, porque é o microfone dele que vai reconhecer a pessoa. O resto vai pelo Telegram.
+
+1. **Voz:** perto do BOX-3, "Okay Nabu, quero cadastrar uma nova pessoa". Ele pergunta o nome e pede as frases.
+2. **Telegram:** no fim das frases, ele fala um código de 6 dígitos e ensina a pessoa a mandá-lo ao bot. O bot grava o ID do Telegram dela no `pessoal.yaml`. O código vale 30 minutos. Para gerar outro a qualquer hora: "Okay Nabu, conectar meu Telegram" (ou "conectar o Telegram da Maria").
+3. **Dados:** assim que o Telegram conecta, o bot pergunta o que falta, com passo a passo, e a pessoa responde por lá mesmo.
+
+## Atualizar os dados
+
+"Atualizar meus dados" (por voz ou no Telegram) ou `/dados` no Telegram: o bot pergunta o que falta no `pessoal.yaml`. Se nada faltar, passa por tudo para a pessoa mudar o que quiser ("manter" deixa como está, "pular" deixa para depois, "cancelar" para). Também dá para pedir pelos outros: "manda para a Leila atualizar os dados dela". "O que falta no meu cadastro?" responde na hora.
+
+Hoje a ficha tem:
+
+- **Sobre você:** o que o assistente deve saber (preferências, rotina). Vira o `instrucoes` da pessoa.
+- **Agenda (Google Agenda):** o endereço secreto iCal, com o passo a passo para achar. Vira o `agenda_ical`, e "o que eu tenho amanhã?" passa a funcionar. Só leitura. O bot apaga a mensagem com o endereço depois de guardar.
+
+Cada resposta é gravada direto no `config/pessoal.yaml` (por isso a pasta `config` é montada com escrita), mantendo os comentários; a versão anterior fica em `pessoal.yaml.bak`.
 
 ## Como a conversa funciona
 

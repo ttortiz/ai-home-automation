@@ -64,6 +64,8 @@ app/
   db.py                 users, identities, sessions, messages, actions
   channels/web/         página de teste
   channels/telegram.py  bot do Telegram (long polling), notificações e a tool notificar__
+  cadastro.py           cadastro da pessoa: código para conectar o Telegram e ficha de dados
+  domains/agenda.py     agenda pelo endereço secreto iCal (só leitura)
 voz/                    serviço de identificação de voz (container próprio, opcional)
 custom_components/
   orquestrador/         integração do HA: agente de conversa que repassa ao orquestrador

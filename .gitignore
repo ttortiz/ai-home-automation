@@ -21,4 +21,4 @@ build/
 *.log
 
 # Configuração pessoal com segredos (ver config/pessoal.example.yaml)
-config/pessoal.yaml
+config/pessoal.yaml*
