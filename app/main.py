@@ -116,7 +116,9 @@ async def lifespan(app: FastAPI):
         GoogleAuth(settings.google_client_id, settings.google_client_secret)
         if settings.google_client_id and settings.google_client_secret else None
     )
-    pessoal = ConfigPessoal(settings.pessoal_config, settings.timezone, google=google)
+    pessoal = ConfigPessoal(
+        settings.pessoal_config, settings.timezone, google=google, google_agenda_url=settings.google_agenda_mcp_url
+    )
     telegram = TelegramApi(settings.telegram_bot_token) if settings.telegram_bot_token else None
     app.state.notificador = Notificador(telegram, pessoal)
     convites, ficha, cadastro_pessoa = Convites(), None, None

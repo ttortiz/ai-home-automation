@@ -1,7 +1,8 @@
 """Agenda de cada pessoa.
 
-- GoogleAgenda: a agenda principal do Google, com leitura e escrita, pelo login que a
-  pessoa faz no cadastro pelo Telegram (ver app/google.py).
+- GoogleAgendaMcp: a agenda do Google, com leitura e escrita, pelo servidor MCP oficial
+  do Google Calendar, com o login que a pessoa faz no cadastro pelo Telegram (ver
+  app/google.py).
 - AgendaIcal: só leitura, pelo endereço secreto iCal (Google, iCloud, Outlook), para
   quando o login do Google não estiver configurado no .env.
 """
@@ -17,6 +18,7 @@ import icalendar
 import recurring_ical_events
 
 from app.contracts import Context, ToolResult, ToolSpec
+from app.domains.mcp import McpDomain, McpUnavailable
 
 log = logging.getLogger(__name__)
 
@@ -133,174 +135,37 @@ class AgendaIcal:
         return ToolResult(text=f"Compromissos em {periodo}:\n" + "\n".join(linhas))
 
 
-API = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+
+GOOGLE_AGENDA_MCP = "https://calendarmcp.googleapis.com/mcp/v1"
 
 
-def _quando(ev: dict, tz: ZoneInfo) -> str:
-    ini, fim = ev.get("start") or {}, ev.get("end") or {}
-    if "date" in ini:
-        return f"{ini['date']} (dia inteiro)"
-    a = datetime.fromisoformat(ini["dateTime"]).astimezone(tz)
-    texto = a.strftime("%Y-%m-%d %H:%M")
-    if "dateTime" in fim:
-        texto += "–" + datetime.fromisoformat(fim["dateTime"]).astimezone(tz).strftime("%H:%M")
-    return texto
+class GoogleAgendaMcp(McpDomain):
+    """Agenda do Google da pessoa, com leitura e escrita, pelo servidor MCP oficial do
+    Google Calendar. O orquestrador guarda o login (refresh token) de cada pessoa e,
+    a cada pedido, abre o MCP com um token de acesso dela no Authorization. Trocar
+    por um gateway de MCPs depois é só mudar a URL (GOOGLE_AGENDA_MCP_URL)."""
 
+    origem = "Google Agenda"
 
-def _horario(valor: str, tz: ZoneInfo) -> dict:
-    """"2026-12-09" vira dia inteiro; "2026-12-09T15:00" vira horário no fuso da casa."""
-    valor = valor.strip()
-    if len(valor) == 10:
-        return {"date": date.fromisoformat(valor).isoformat()}
-    d = datetime.fromisoformat(valor)
-    d = d if d.tzinfo else d.replace(tzinfo=tz)
-    return {"dateTime": d.isoformat(), "timeZone": str(tz)}
-
-
-class GoogleAgenda:
-    """Agenda principal do Google da pessoa, com leitura e escrita."""
-
-    name = "agenda"
-
-    def __init__(self, google, refresh_token: str, dono: str, tz: str = "America/Sao_Paulo", transport=None) -> None:
+    def __init__(self, google, refresh_token: str, dono: str, url: str = GOOGLE_AGENDA_MCP, tz: str = "America/Sao_Paulo") -> None:
+        super().__init__(
+            "agenda",
+            url,
+            {},
+            f"Domínio agenda de {dono}: a agenda do Google de {dono}, com leitura e escrita (tools agenda__). "
+            f"Horários no fuso {tz}. Antes de apagar um evento, confirme com a pessoa. Ao criar, se faltar o "
+            "horário, pergunte; sem duração dita, use 1 hora.",
+        )
         self.google = google  # app.google.GoogleAuth
         self.refresh_token = refresh_token
-        self.tz = ZoneInfo(tz)
-        self.transport = transport
-        self.instructions = (
-            f"Domínio agenda de {dono}: a agenda do Google de {dono}, com leitura e escrita. Para mudar ou "
-            "apagar um evento, liste antes para saber o id. Antes de apagar, confirme com a pessoa. Ao criar, "
-            "se faltar o horário, pergunte; sem duração dita, use 1 hora."
-        )
 
-    async def __aenter__(self) -> "GoogleAgenda":
-        return self
-
-    async def __aexit__(self, *exc: object) -> None:
-        return None
-
-    async def extra_context(self) -> str:
-        return ""
-
-    async def list_tools(self) -> list[ToolSpec]:
-        quando = "AAAA-MM-DD para dia inteiro, ou AAAA-MM-DDTHH:MM no horário da casa."
-        campos = {
-            "titulo": {"type": "string"},
-            "inicio": {"type": "string", "description": quando},
-            "fim": {"type": "string", "description": quando + " Para dia inteiro, o dia seguinte ao último."},
-            "local": {"type": "string"},
-            "descricao": {"type": "string"},
-        }
-        return [
-            ToolSpec(
-                name="agenda__eventos",
-                description="Lista os compromissos num período, com horário no fuso da casa e o id de cada um.",
-                input_schema={
-                    "type": "object",
-                    "properties": {
-                        "data_inicio": {"type": "string", "description": "Primeiro dia, AAAA-MM-DD. Padrão: hoje."},
-                        "dias": {"type": "integer", "minimum": 1, "maximum": 31, "description": "Quantos dias. Padrão: 1."},
-                        "busca": {"type": "string", "description": "Opcional: texto para filtrar."},
-                    },
-                    "additionalProperties": False,
-                },
-            ),
-            ToolSpec(
-                name="agenda__criar_evento",
-                description="Cria um evento na agenda.",
-                input_schema={"type": "object", "properties": campos, "required": ["titulo", "inicio", "fim"], "additionalProperties": False},
-            ),
-            ToolSpec(
-                name="agenda__alterar_evento",
-                description="Muda um evento existente (só os campos informados).",
-                input_schema={
-                    "type": "object",
-                    "properties": {"id": {"type": "string"}, **campos},
-                    "required": ["id"],
-                    "additionalProperties": False,
-                },
-            ),
-            ToolSpec(
-                name="agenda__apagar_evento",
-                description="Apaga um evento. Confirme com a pessoa antes.",
-                input_schema={"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"], "additionalProperties": False},
-            ),
-        ]
-
-    async def _api(self, metodo: str, caminho: str = "", **kw) -> httpx2.Response:
-        token = await self.google.acesso(self.refresh_token)
-        async with httpx2.AsyncClient(timeout=15, transport=self.transport) as c:
-            return await c.request(metodo, API + caminho, headers={"Authorization": f"Bearer {token}"}, **kw)
-
-    def _corpo(self, args: dict[str, Any]) -> dict[str, Any]:
-        corpo: dict[str, Any] = {}
-        if args.get("titulo"):
-            corpo["summary"] = args["titulo"]
-        if args.get("local"):
-            corpo["location"] = args["local"]
-        if args.get("descricao"):
-            corpo["description"] = args["descricao"]
-        if args.get("inicio"):
-            corpo["start"] = _horario(args["inicio"], self.tz)
-        if args.get("fim"):
-            corpo["end"] = _horario(args["fim"], self.tz)
-        return corpo
-
-    async def call(self, name: str, args: dict[str, Any], ctx: Context) -> ToolResult:
+    async def __aenter__(self):
         try:
-            return await self._call(name, args)
-        except (ValueError, KeyError) as e:
-            return ToolResult(text=f"Dados inválidos: {e}", is_error=True)
+            token = await self.google.acesso(self.refresh_token)
         except Exception as e:
-            log.warning("google_agenda_falhou", extra={"tool": name, "error": repr(e)})
-            return ToolResult(text=f"Agenda do Google indisponível: {type(e).__name__}: {e}", is_error=True)
-
-    async def _call(self, name: str, args: dict[str, Any]) -> ToolResult:
-        if name == "agenda__eventos":
-            inicio = date.fromisoformat(args["data_inicio"]) if args.get("data_inicio") else datetime.now(self.tz).date()
-            dias = max(1, min(31, int(args.get("dias") or 1)))
-            ini = datetime.combine(inicio, datetime.min.time(), self.tz)
-            params = {
-                "timeMin": ini.isoformat(),
-                "timeMax": (ini + timedelta(days=dias)).isoformat(),
-                "singleEvents": "true",
-                "orderBy": "startTime",
-                "maxResults": "100",
-                "timeZone": str(self.tz),
-            }
-            if args.get("busca"):
-                params["q"] = args["busca"]
-            r = await self._api("GET", params=params)
-            if r.status_code != 200:
-                return ToolResult(text=f"O Google recusou: HTTP {r.status_code}", is_error=True)
-            itens = r.json().get("items", [])
-            if not itens:
-                return ToolResult(text="Nenhum compromisso nesse período.")
-            linhas = [
-                f"{_quando(e, self.tz)}: {e.get('summary') or '(sem título)'}"
-                + (f" ({e['location']})" if e.get("location") else "")
-                + f" [id {e['id']}]"
-                for e in itens
-            ]
-            return ToolResult(text="\n".join(linhas))
-        if name == "agenda__criar_evento":
-            r = await self._api("POST", json=self._corpo(args))
-            if r.status_code not in (200, 201):
-                return ToolResult(text=f"O Google recusou: HTTP {r.status_code} {r.text[:200]}", is_error=True)
-            e = r.json()
-            return ToolResult(text=f"Criado: {_quando(e, self.tz)} {e.get('summary', '')} [id {e['id']}]")
-        if name == "agenda__alterar_evento":
-            corpo = self._corpo(args)
-            if not corpo:
-                return ToolResult(text="Nada para mudar.", is_error=True)
-            r = await self._api("PATCH", f"/{args['id']}", json=corpo)
-            if r.status_code != 200:
-                return ToolResult(text=f"O Google recusou: HTTP {r.status_code} {r.text[:200]}", is_error=True)
-            e = r.json()
-            return ToolResult(text=f"Alterado: {_quando(e, self.tz)} {e.get('summary', '')}")
-        if name == "agenda__apagar_evento":
-            r = await self._api("DELETE", f"/{args['id']}")
-            if r.status_code not in (200, 204):
-                return ToolResult(text=f"O Google recusou: HTTP {r.status_code}", is_error=True)
-            return ToolResult(text="Evento apagado.")
-        return ToolResult(text=f"Tool desconhecida: {name}", is_error=True)
+            log.warning("google_login_falhou", extra={"error": repr(e)})
+            raise McpUnavailable(
+                f"O login do Google expirou ou foi revogado ({e}). A pessoa refaz com \"atualizar meus dados\"."
+            ) from e
+        self.headers = {"Authorization": f"Bearer {token}"}
+        return await super().__aenter__()

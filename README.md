@@ -66,7 +66,7 @@ app/
   channels/web/         página de teste
   channels/telegram.py  bot do Telegram (long polling), notificações e a tool notificar__
   cadastro.py           cadastro da pessoa: código para conectar o Telegram e ficha de dados
-  domains/agenda.py     agenda do Google (leitura e escrita) ou por iCal (só leitura)
+  domains/agenda.py     agenda do Google pelo MCP oficial (leitura e escrita) ou por iCal (só leitura)
   google.py             login do Google por pessoa (OAuth, colando o retorno no Telegram)
 voz/                    serviço de identificação de voz (container próprio, opcional)
 custom_components/
