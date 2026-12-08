@@ -30,7 +30,7 @@ system: |
 
 # O que o assistente diz quando a pessoa fala "pare", "chega", "cancela"...
 # Deixe vazio ("") para ele ficar em silêncio.
-resposta_ao_parar: Pronto.
+resposta_ao_parar: Ok.
 
 # O que o assistente fala antes de acionar o agente de pesquisa, para a pessoa não
 # ficar esperando em silêncio. Com mais de 60 letras, o HA começa a falar antes de a

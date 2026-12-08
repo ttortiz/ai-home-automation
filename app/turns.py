@@ -20,6 +20,8 @@ _STOP = {
     "cancela", "cancelar", "cancele", "esquece", "esqueca", "deixa", "deixa pra la",
     "deixa para la", "silencio", "fica quieto", "fica quieta", "cala a boca", "stop",
     "nada", "nada nao", "nao precisa",
+    "para de ouvir", "pare de ouvir", "para de escutar", "pare de escutar",
+    "nao e com voce", "nao estou falando com voce", "nao to falando com voce",
 }
 
 # Palavras que não fecham uma frase em português: artigos, preposições e
@@ -33,8 +35,9 @@ _DANGLING = {
     "meu", "minha", "seu", "sua", "esse", "essa", "este", "esta", "aquele", "aquela",
 }
 
-# Prefixos que o STT às vezes deixa no texto.
-_WAKE = re.compile(r"^(ok(ay)?|ei|hey) nabu\b\s*")
+# Nome do assistente que o STT às vezes deixa no texto ("nabu, pare", "pare, nabu").
+_WAKE = re.compile(r"^((ok(ay)?|ei|hey|oi) )?nabu\b\s*")
+_WAKE_END = re.compile(r"\s*\bnabu$")
 
 
 def normalize(text: str) -> str:
@@ -42,7 +45,7 @@ def normalize(text: str) -> str:
     t = "".join(c for c in t if not unicodedata.combining(c))
     t = re.sub(r"[^\w\s]", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
-    return _WAKE.sub("", t).strip()
+    return _WAKE_END.sub("", _WAKE.sub("", t)).strip()
 
 
 def is_stop(text: str) -> bool:

@@ -99,3 +99,7 @@ Sugestões menores mantidas: memória só de sessão na v1, 15 a 20 frases de te
 ## Aviso de pesquisa falado na hora (integração 0.5.0)
 
 Com o streaming de TTS, o aviso "Estou pesquisando…" só tocava no fim do processamento, colado na resposta. Agora, quando o pedido vem de um satélite (BOX-3) e o orquestrador manda uma fala intermediária, a integração encerra o pedido na hora com o aviso como resposta, e o satélite fala já. A integração continua lendo o orquestrador em segundo plano, espera o satélite voltar a "idle" (para não cortar o aviso) e fala a resposta com `assist_satellite.announce`, sem o som de aviso. Se a resposta for uma pergunta, usa `assist_satellite.start_conversation`, que reabre o microfone; a réplica chega numa conversa nova do HA, então a integração guarda a sessão do orquestrador por satélite por 2 minutos. Sem satélite (chat de texto), nada muda: só a resposta final.
+
+## "Nabu, pare" encerra a conversa com "Ok."
+
+Quando a conversa continua sozinha (o microfone reabre) e a pessoa já está falando com outra pessoa, ela diz "Nabu, pare". O nome "Nabu" no começo ou no fim da frase é ignorado, e também valem "pare de escutar" e "não é com você". A resposta ao parar virou "Ok." e não reabre o microfone. O pipeline do HA não captura "pare" com as intenções locais (só "cancela" e "esquece", que o HA também encerra).
