@@ -125,3 +125,62 @@ async def test_conversation_streams_notice_then_answer(hass, aioclient_mock):
     r = await conversation.async_converse(hass, "quem ganhou?", None, Context(), "pt-BR", agent_id=_agent_id(hass))
     assert r.response.speech["plain"]["speech"] == "O Palmeiras venceu."
     assert r.continue_conversation is False
+
+
+async def test_notice_ends_turn_and_answer_is_announced(hass, aioclient_mock):
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    await _setup(hass)
+    announce = async_mock_service(hass, "assist_satellite", "announce")
+    hass.states.async_set("assist_satellite.box", "processing")
+    aioclient_mock.post(
+        f"{URL}/v1/messages/stream",
+        text=_nd(
+            {"tipo": "fala", "texto": "Estou pesquisando mais profundamente."},
+            {"tipo": "fim", "session_id": "s1", "text": "O Palmeiras venceu."},
+        ),
+    )
+    r = await conversation.async_converse(
+        hass, "quem ganhou?", None, Context(), "pt-BR", agent_id=_agent_id(hass), satellite_id="assist_satellite.box"
+    )
+    # O aviso volta na hora, como fala deste pedido.
+    assert r.response.speech["plain"]["speech"] == "Estou pesquisando mais profundamente."
+    assert r.continue_conversation is False
+    # A resposta só é anunciada depois que o satélite termina de falar o aviso.
+    await hass.async_block_till_done(wait_background_tasks=False)
+    import asyncio
+
+    await asyncio.sleep(0.05)
+    assert announce == []
+    hass.states.async_set("assist_satellite.box", "idle")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(announce) == 1
+    assert announce[0].data == {"entity_id": "assist_satellite.box", "message": "O Palmeiras venceu.", "preannounce": False}
+
+
+async def test_announced_question_reopens_mic_and_keeps_session(hass, aioclient_mock):
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    await _setup(hass)
+    start = async_mock_service(hass, "assist_satellite", "start_conversation")
+    hass.states.async_set("assist_satellite.box", "idle")
+    aioclient_mock.post(
+        f"{URL}/v1/messages/stream",
+        text=_nd(
+            {"tipo": "fala", "texto": "Estou pesquisando."},
+            {"tipo": "fim", "session_id": "s9", "text": "Achei dois. Qual você quer?"},
+        ),
+    )
+    await conversation.async_converse(
+        hass, "procura", None, Context(), "pt-BR", agent_id=_agent_id(hass), satellite_id="assist_satellite.box"
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert start[0].data["start_message"] == "Achei dois. Qual você quer?"
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{URL}/v1/messages/stream", text=_nd({"tipo": "fim", "session_id": "s9", "text": "Ok."}))
+    # A réplica chega numa conversa nova do HA, mas continua a sessão do orquestrador.
+    await conversation.async_converse(
+        hass, "o primeiro", None, Context(), "pt-BR", agent_id=_agent_id(hass), satellite_id="assist_satellite.box"
+    )
+    assert aioclient_mock.mock_calls[-1][2]["session_id"] == "s9"

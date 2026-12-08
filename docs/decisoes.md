@@ -57,3 +57,7 @@ Sugestões menores mantidas: memória só de sessão na v1, 15 a 20 frases de te
 - Usar o MCP Server oficial do HA (core desde 2025.2) em `/api/mcp/assist` (conjunto Device control).
 - Usuário dedicado `orquestrador`, não administrador. Read-only ligado na etapa de consultas.
 - A ser validado: autenticação com long-lived access token como `Authorization: Bearer`. A documentação atual descreve OAuth 2.0 com PKCE; OAuth é o plano B.
+
+## Aviso de pesquisa falado na hora (integração 0.4.0)
+
+Com o streaming de TTS, o aviso "Estou pesquisando…" só tocava no fim do processamento, colado na resposta. Agora, quando o pedido vem de um satélite (BOX-3) e o orquestrador manda uma fala intermediária, a integração encerra o pedido na hora com o aviso como resposta, e o satélite fala já. A integração continua lendo o orquestrador em segundo plano, espera o satélite voltar a "idle" (para não cortar o aviso) e fala a resposta com `assist_satellite.announce`, sem o som de aviso. Se a resposta for uma pergunta, usa `assist_satellite.start_conversation`, que reabre o microfone; a réplica chega numa conversa nova do HA, então a integração guarda a sessão do orquestrador por satélite por 2 minutos. Sem satélite (chat de texto), nada muda: só a resposta final.
