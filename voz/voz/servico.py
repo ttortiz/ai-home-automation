@@ -117,6 +117,15 @@ def criar_app(cfg: Config | None = None, carregar_modelo: Callable[[Config], Emb
             raise HTTPException(404, "Pessoa não cadastrada.")
         return {"ok": True}
 
+    @app.post("/v1/pessoas/{pessoa}/renomear", dependencies=[Depends(exigir_token)])
+    async def renomear(pessoa: str, nome: str):
+        if pessoa not in app.state.perfis.pessoas:
+            raise HTTPException(404, "Pessoa não cadastrada.")
+        try:
+            return {"pessoa": app.state.perfis.renomear(pessoa, nome), "nome": nome.strip()}
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+
     def _adicionar(pessoa: str, nome: str | None, emb) -> dict:
         if not id_valido(pessoa):
             raise HTTPException(422, "Use só letras minúsculas, números, - e _ no identificador.")

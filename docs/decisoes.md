@@ -2,6 +2,15 @@
 
 Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [documento de visão](visao.md).
 
+## 2026-12-08: Integrações pessoais por quem está falando
+
+Pedido do Thiago: conectar MCPs externos (e-mail, agenda) por pessoa, usando a identificação de voz para saber de quem é o pedido.
+
+1. **`config/pessoal.yaml` fora do Git e fora da imagem**, com exemplo versionado (`config/pessoal.example.yaml`). Ele tem os segredos das integrações. A pasta `config/` passou a ser montada no container, o que também dispensa o rebuild para mudar instruções. O `.env` continua com a infraestrutura (banco, chaves do Claude e do HA).
+2. **Domínio MCP genérico** (`app/domains/mcp.py`). A casa passou a ser um caso dele.
+3. **Quem pede define as tools.** Voz reconhecida: as integrações da pessoa e as compartilhadas. Voz não reconhecida: só as compartilhadas. Na página de teste, vale o usuário do canal.
+4. **Tools do histórico continuam declaradas.** Se outra pessoa falar no meio da conversa, as tools usadas antes continuam declaradas (a API exige), mas a chamada volta como indisponível.
+
 ## 2026-12-07: Identificar quem está falando pela voz
 
 Pedido do Thiago: o assistente saber se quem fala é ele ou a Leila, como algo separado da transcrição e que dê para desligar.

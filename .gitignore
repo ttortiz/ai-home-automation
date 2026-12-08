@@ -19,3 +19,6 @@ build/
 .idea/
 .vscode/
 *.log
+
+# Configuração pessoal com segredos (ver config/pessoal.example.yaml)
+config/pessoal.yaml

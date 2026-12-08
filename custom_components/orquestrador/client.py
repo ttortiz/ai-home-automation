@@ -60,7 +60,7 @@ async def stream_message(
     payload: dict[str, Any] = {"channel": CHANNEL, "external_user_id": user_id, "text": text}
     if session_id:
         payload["session_id"] = session_id
-    if falante:
+    if falante is not None:
         payload["falante"] = falante
     if voz_clip:
         payload["voz_clip"] = voz_clip

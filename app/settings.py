@@ -34,7 +34,8 @@ class Settings(BaseSettings):
     # Serviço de identificação de voz (container `voz`). Ligado, o assistente ganha
     # as tools de cadastro de voz por conversa.
     voz_enabled: bool = False
-    voz_url: str = "http://127.0.0.1:8100"
+    # O serviço escuta em "::" (IPv6), como o app; 127.0.0.1 é recusado dentro do container.
+    voz_url: str = "http://[::1]:8100"
 
     # Acesso à API: token compartilhado enviado no header X-API-Key.
     api_token: str = ""
@@ -43,6 +44,8 @@ class Settings(BaseSettings):
     app_version: str = "desconhecida"
 
     assistant_config: Path = Path("config/assistente.yaml")
+    # Integrações por pessoa, com segredos. Fora do Git (ver config/pessoal.example.yaml).
+    pessoal_config: Path = Path("config/pessoal.yaml")
     max_tool_rounds: int = 8
     log_level: str = "INFO"
     timezone: str = "America/Sao_Paulo"

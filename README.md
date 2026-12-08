@@ -19,6 +19,7 @@ O agente de entrada é o orquestrador: um assistente geral que já tem as tools 
 - **Agente de voz no próprio HA:** configuração manual, ver [guia de voz](docs/guia-voz.md).
 - **Satélite de voz ESP32-S3-BOX-3B:** ver [guia do BOX-3](docs/guia-box3.md). A integração `custom_components/orquestrador` faz do orquestrador o agente de conversa do Assist.
 - **Quem está falando (opcional):** serviço `voz` local que identifica o Thiago ou a Leila pela voz, sem trocar a transcrição. Ver [guia](docs/guia-identificar-falante.md).
+- **Integrações pessoais:** MCPs de cada pessoa (agenda, e-mail) em `config/pessoal.yaml`, fora do Git, escolhidos por quem está falando. Ver [guia](docs/guia-integracoes-pessoais.md).
 - **Orquestrador (este código):** API, página de teste, Postgres, log de ações e domínio casa via MCP. Falta a chave do Claude e o token do HA para o primeiro fluxo real. Ver [o que revisar](docs/revisar.md).
 
 ## Como rodar no Mac mini
@@ -65,6 +66,9 @@ custom_components/
   orquestrador/         integração do HA: agente de conversa que repassa ao orquestrador
                         e fala para texto que identifica quem fala
 config/assistente.yaml  instruções, usuários e preços
+config/pessoal.yaml     integrações por pessoa, com segredos (fora do Git; ver pessoal.example.yaml)
+app/domains/mcp.py      domínio genérico sobre um servidor MCP
+app/pessoal.py          escolhe as integrações de quem está pedindo
 docs/                   visão, decisões, guia de voz, o que revisar
 ```
 

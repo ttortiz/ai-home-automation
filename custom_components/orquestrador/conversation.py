@@ -88,7 +88,7 @@ class OrquestradorAgent(conversation.ConversationEntity, conversation.AbstractCo
                 async for event in stream_message(
                     async_get_clientsession(self.hass),
                     data[CONF_URL], data[CONF_API_TOKEN], data[CONF_USER_ID],
-                    user_input.text, self._sessions.get(conv_id), voz.get("nome"), voz.get("clip"),
+                    user_input.text, self._sessions.get(conv_id), (voz.get("nome") or "") if voz else None, voz.get("clip"),
                 ):
                     if event.get("tipo") == "fala" and event.get("texto"):
                         # Fala intermediária (ex.: "Estou pesquisando..."): vira uma
