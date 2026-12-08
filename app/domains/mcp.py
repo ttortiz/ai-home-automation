@@ -6,6 +6,7 @@ configuradas em config/pessoal.yaml (agenda, e-mail...).
 """
 
 import logging
+import re
 from contextlib import AsyncExitStack
 from typing import Any
 
@@ -34,6 +35,9 @@ class McpDomain:
         self.instructions = instructions
         self._stack: AsyncExitStack | None = None
         self._session: ClientSession | None = None
+        # Nome exposto ao LLM -> nome no servidor. A API do Claude só aceita letras,
+        # números, _ e - nos nomes; alguns servidores usam ponto (calendar.list_events).
+        self._nomes: dict[str, str] = {}
 
     async def __aenter__(self):
         stack = AsyncExitStack()
@@ -62,18 +66,22 @@ class McpDomain:
     async def list_tools(self) -> list[ToolSpec]:
         assert self._session is not None
         result = await self._session.list_tools()
-        return [
-            ToolSpec(
-                name=(self.prefix + t.name)[:64],
-                description=(t.description or t.name)[:1024],
-                input_schema=getattr(t, "input_schema", None) or {"type": "object", "properties": {}},
+        specs = []
+        for t in result.tools:
+            nome = (self.prefix + re.sub(r"[^a-zA-Z0-9_-]", "_", t.name))[:64]
+            self._nomes[nome] = t.name
+            specs.append(
+                ToolSpec(
+                    name=nome,
+                    description=(t.description or t.name)[:1024],
+                    input_schema=getattr(t, "input_schema", None) or {"type": "object", "properties": {}},
+                )
             )
-            for t in result.tools
-        ]
+        return specs
 
     async def call(self, name: str, args: dict[str, Any], ctx: Context) -> ToolResult:
         assert self._session is not None
-        tool = name.removeprefix(self.prefix)
+        tool = self._nomes.get(name) or name.removeprefix(self.prefix)
         try:
             result = await self._session.call_tool(tool, args)
         except Exception as e:

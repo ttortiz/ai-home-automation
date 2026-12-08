@@ -112,10 +112,11 @@ def carregar(dados: dict[str, Any]) -> tuple[dict[str, Pessoa], list[Mcp]]:
 
 
 class ConfigPessoal:
-    def __init__(self, arquivo: Path, tz: str = "America/Sao_Paulo", google=None) -> None:
+    def __init__(self, arquivo: Path, tz: str = "America/Sao_Paulo", google=None, google_agenda_url: str | None = None) -> None:
         self.arquivo = arquivo
         self.tz = tz
         self.google = google  # app.google.GoogleAuth, se GOOGLE_CLIENT_ID estiver no .env
+        self.google_agenda_url = google_agenda_url
         self._trava = threading.Lock()
         self._mtime: float | None = None
         self.pessoas: dict[str, Pessoa] = {}
@@ -232,9 +233,10 @@ class ConfigPessoal:
             out.append(McpDomain(m.nome, m.url, m.headers, f"{texto} {m.instrucoes}".strip()))
         if p and not any(m.nome == "agenda" for m in p.mcp):
             if p.google_token and self.google:
-                from app.domains.agenda import GoogleAgenda
+                from app.domains.agenda import GOOGLE_AGENDA_MCP, GoogleAgendaMcp
 
-                out.append(GoogleAgenda(self.google, p.google_token, p.nome, self.tz))
+                url = self.google_agenda_url or GOOGLE_AGENDA_MCP
+                out.append(GoogleAgendaMcp(self.google, p.google_token, p.nome, url, self.tz))
             elif p.agenda_ical:
                 from app.domains.agenda import AgendaIcal
 

@@ -1,4 +1,4 @@
-"""Login do Google por pessoa, para a agenda com leitura e escrita.
+"""Login do Google por pessoa, para a agenda com leitura e escrita (pelo MCP do Google).
 
 O Google não aceita o fluxo de "digite este código na TV" para a Agenda, e o Mac mini
 não tem endereço público para receber o retorno do login. Então o assistente usa o
@@ -19,7 +19,15 @@ import httpx2
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
-SCOPE = "https://www.googleapis.com/auth/calendar"
+# Os que o servidor MCP do Google Calendar pede (developers.google.com/workspace/calendar/api/guides/configure-mcp-server).
+SCOPE = " ".join(
+    [
+        "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+        "https://www.googleapis.com/auth/calendar.events.freebusy",
+        "https://www.googleapis.com/auth/calendar.events.readonly",
+        "https://www.googleapis.com/auth/calendar.events",
+    ]
+)
 REDIRECT = "http://127.0.0.1"
 
 

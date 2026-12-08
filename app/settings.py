@@ -43,10 +43,12 @@ class Settings(BaseSettings):
     # Mensagens com menos que isso de intervalo continuam a mesma conversa.
     telegram_sessao_min: int = 30
 
-    # Login do Google para a agenda com leitura e escrita (cliente OAuth "App para
-    # computador" no Google Cloud; ver docs/guia-google.md). Vazio: agenda por iCal, só leitura.
+    # Login do Google para a agenda com leitura e escrita pelo MCP do Google Calendar
+    # (cliente OAuth "App para computador"; ver docs/guia-google.md). Vazio: iCal, só leitura.
     google_client_id: str = ""
     google_client_secret: str = ""
+    # Servidor MCP da agenda. O oficial do Google; com um gateway de MCPs, aponte para ele.
+    google_agenda_mcp_url: str = "https://calendarmcp.googleapis.com/mcp/v1"
 
     # Acesso à API: token compartilhado enviado no header X-API-Key.
     api_token: str = ""

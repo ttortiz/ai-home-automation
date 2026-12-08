@@ -2,13 +2,22 @@
 
 Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [documento de visão](visao.md).
 
+## 2026-12-08: Agenda pelo MCP do Google Calendar, sem gateway por enquanto
+
+Pergunta do Thiago: usar um MCP do Google Calendar em vez da API direta, e talvez um gateway de MCPs.
+
+1. **MCP oficial do Google** (`calendarmcp.googleapis.com`), que roda no Google: nenhum serviço novo no Mac mini, e as tools (listar, criar, mudar, apagar, responder convite, sugerir horário) vêm prontas. Substitui o código próprio sobre a Calendar API.
+2. **O login continua no orquestrador**, pelo Telegram: ele guarda o refresh token de cada pessoa e abre o MCP com o token de acesso dela no `Authorization`. Um servidor só para todos, cada um na própria agenda.
+3. **Sem gateway agora.** Com só HA e agenda, seria mais uma peça para manter. Fica fácil depois: cada MCP é uma URL (`GOOGLE_AGENDA_MCP_URL`, `url` no `pessoal.yaml`), então basta apontar para o gateway. Vale quando houver uns 4 MCPs ou outros clientes (Claude Desktop) usando os mesmos.
+4. **Nomes de tools com ponto** (`calendar.list_events`) viram `_` para a API do Claude; o orquestrador guarda o nome original para a chamada.
+
 ## 2026-12-08: Cadastro da pessoa pelo Telegram
 
 Pedido da Leila: além da voz, o cadastro de uma pessoa tem outros dados, pedidos pelo Telegram com passo a passo; e um comando "atualizar meus dados" que vê o que falta no `pessoal.yaml`.
 
 1. **Voz pelo Nabu, o resto pelo Telegram.** No fim do cadastro de voz, o assistente fala um código de 6 dígitos (vale 30 minutos) para a pessoa mandar ao bot. Assim o Telegram se liga à pessoa sem ninguém copiar IDs.
 2. **Ficha com roteiro fixo, sem LLM**, como as frases da voz: cada campo tem pergunta, passo a passo e validação, e a resposta vai direto para o `pessoal.yaml` (com `ruamel.yaml`, mantendo comentários, e cópia em `.bak`). A pasta `config` passou a ser montada com escrita.
-3. **Campos de agora:** "sobre você" (`instrucoes`) e a agenda. A Leila pediu a agenda com leitura e escrita, então ela usa login do Google (OAuth) por pessoa. O Google não aceita o fluxo de "código na TV" para a Agenda, e o Mac mini não tem endereço público, então é o fluxo de app de computador: a pessoa abre o link, permite e cola de volta no Telegram o endereço `http://127.0.0.1/?code=…`. O token de longa duração vai para o `google_token`. O app no Google Cloud precisa estar "Em produção" (em "Teste" o login cai a cada 7 dias). Sem o app configurado, a agenda é pelo endereço iCal, só leitura. Ver [guia](guia-google.md). E-mail fica para depois.
+3. **Campos de agora:** "sobre você" (`instrucoes`) e a agenda. A Leila pediu a agenda com leitura e escrita, então ela usa login do Google (OAuth) por pessoa (depois, pelo MCP do Google; ver acima). O Google não aceita o fluxo de "código na TV" para a Agenda, e o Mac mini não tem endereço público, então é o fluxo de app de computador: a pessoa abre o link, permite e cola de volta no Telegram o endereço `http://127.0.0.1/?code=…`. O token de longa duração vai para o `google_token`. O app no Google Cloud precisa estar "Em produção" (em "Teste" o login cai a cada 7 dias). Sem o app configurado, a agenda é pelo endereço iCal, só leitura. Ver [guia](guia-google.md). E-mail fica para depois.
 4. **Mensagem com segredo é apagada** do Telegram depois de gravada.
 
 ## 2026-12-08: Dados pessoais só no pessoal.yaml

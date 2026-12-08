@@ -221,8 +221,24 @@ async def test_fim_do_cadastro_de_voz_chama_o_proximo_passo():
 import json as _json
 from urllib.parse import parse_qs, urlparse
 
-from app.domains.agenda import GoogleAgenda
-from app.google import GoogleAuth, extrair_codigo
+import socket
+import threading
+import time
+
+import uvicorn
+from mcp.server.mcpserver import MCPServer
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
+
+from app.domains.agenda import GoogleAgendaMcp
+from app.domains.mcp import McpUnavailable
+from app.google import SCOPE, GoogleAuth, extrair_codigo
+
+
+def _free_port() -> int:
+    with socket.socket() as sk:
+        sk.bind(("127.0.0.1", 0))
+        return sk.getsockname()[1]
 
 
 class FakeGoogle:
@@ -278,7 +294,7 @@ async def test_ficha_faz_login_no_google_e_agenda_escreve(pessoal):
     assert "accounts.google.com" in r.texto and "http://127.0.0.1" in r.texto
     link = r.texto.split("\n1. Abra este link e entre com a sua conta Google:\n")[1].split("\n")[0]
     q = parse_qs(urlparse(link).query)
-    assert q["scope"] == ["https://www.googleapis.com/auth/calendar"] and q["access_type"] == ["offline"]
+    assert q["scope"] == [SCOPE] and "auth/calendar.events" in SCOPE and q["access_type"] == ["offline"]
 
     r = await ficha.responder(111, "http://127.0.0.1/?code=4/ruim")
     assert "O Google não aceitou" in r.texto and "accounts.google.com" in r.texto and ficha.ativo(111)
@@ -286,20 +302,58 @@ async def test_ficha_faz_login_no_google_e_agenda_escreve(pessoal):
     assert r.apagar_mensagem and "Pronto, terminamos." in r.texto
     assert pessoal.pessoa("thiago").google_token == "r1"
 
-    # A pessoa passa a ter a agenda do Google, com escrita.
+    # A pessoa passa a ter a agenda do Google, pelo MCP, com o token dela.
     agenda = next(p for p in pessoal.providers("Thiago", True) if p.name == "agenda")
-    assert isinstance(agenda, GoogleAgenda)
-    agenda.transport = httpx2.MockTransport(fg.handler)
-    ctx = Context(1, "s", "telegram")
-    r = await agenda.call("agenda__eventos", {"data_inicio": "2026-12-09"}, ctx)
-    assert r.text == "2026-12-09 10:00–11:00: Dentista [id e1]"
-    r = await agenda.call("agenda__criar_evento", {"titulo": "Mercado", "inicio": "2026-12-10T18:00", "fim": "2026-12-10T19:00"}, ctx)
-    assert "Criado: 2026-12-10 18:00–19:00 Mercado" in r.text
-    criado = next(c for c in fg.chamadas if c[0] == "POST")[2]
-    assert criado["start"] == {"dateTime": "2026-12-10T18:00:00-03:00", "timeZone": "America/Sao_Paulo"}
-    r = await agenda.call("agenda__alterar_evento", {"id": "e1", "inicio": "2026-12-09T15:00", "fim": "2026-12-09T16:00"}, ctx)
-    assert "Alterado: 2026-12-09 15:00–16:00 Dentista" in r.text
-    r = await agenda.call("agenda__apagar_evento", {"id": "e2"}, ctx)
-    assert r.text == "Evento apagado." and "e2" not in fg.eventos
-    r = await agenda.call("agenda__criar_evento", {"titulo": "Dia todo", "inicio": "2026-12-11", "fim": "2026-12-12"}, ctx)
-    assert "2026-12-11 (dia inteiro)" in r.text
+    assert isinstance(agenda, GoogleAgendaMcp)
+    assert agenda.mcp_url == "https://calendarmcp.googleapis.com/mcp/v1"
+
+
+@pytest.fixture(scope="module")
+def agenda_mcp_url():
+    """Servidor MCP local que imita o do Google: exige Bearer e usa ponto no nome."""
+    server = MCPServer("calendar-fake")
+
+    @server.tool(name="calendar.create_event", description="Cria evento")
+    def create_event(summary: str, start: str, end: str) -> str:
+        return f"criado {summary} {start}-{end}"
+
+    app = server.streamable_http_app(streamable_http_path="/mcp/v1")
+
+    async def bearer(request, call_next):
+        if request.headers.get("authorization") != "Bearer a2":
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        return await call_next(request)
+
+    app.add_middleware(BaseHTTPMiddleware, dispatch=bearer)
+    port = _free_port()
+    srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=srv.run, daemon=True).start()
+    for _ in range(100):
+        if srv.started:
+            break
+        time.sleep(0.05)
+    yield f"http://127.0.0.1:{port}/mcp/v1"
+    srv.should_exit = True
+
+
+async def test_agenda_mcp_usa_o_token_da_pessoa(agenda_mcp_url):
+    fg = FakeGoogle()
+    google = GoogleAuth("cid", "segredo", transport=httpx2.MockTransport(fg.handler))
+    async with GoogleAgendaMcp(google, "r1", "Thiago", agenda_mcp_url) as agenda:
+        tools = await agenda.list_tools()
+        assert [t.name for t in tools] == ["agenda__calendar_create_event"]
+        r = await agenda.call(
+            "agenda__calendar_create_event", {"summary": "Mercado", "start": "18h", "end": "19h"}, Context(1, "s", "ha")
+        )
+    assert r.text == "criado Mercado 18h-19h" and not r.is_error
+    assert ("TOKEN", "refresh_token") in [(c[0], c[1]) for c in fg.chamadas]
+
+
+async def test_login_do_google_revogado_vira_dominio_indisponivel():
+    def recusa(req):
+        return httpx2.Response(400, json={"error": "invalid_grant", "error_description": "Token has been expired or revoked."})
+
+    google = GoogleAuth("cid", "segredo", transport=httpx2.MockTransport(recusa))
+    with pytest.raises(McpUnavailable, match="atualizar meus dados"):
+        async with GoogleAgendaMcp(google, "r-velho", "Thiago", "http://127.0.0.1:9/mcp"):
+            pass
