@@ -34,7 +34,8 @@ class Settings(BaseSettings):
     # Serviço de identificação de voz (container `voz`). Ligado, o assistente ganha
     # as tools de cadastro de voz por conversa.
     voz_enabled: bool = False
-    voz_url: str = "http://127.0.0.1:8100"
+    # O serviço escuta em "::" (IPv6), como o app; 127.0.0.1 é recusado dentro do container.
+    voz_url: str = "http://[::1]:8100"
 
     # Acesso à API: token compartilhado enviado no header X-API-Key.
     api_token: str = ""
