@@ -11,7 +11,7 @@ from contextlib import AsyncExitStack
 from typing import Any
 
 import httpx2
-from mcp import ClientSession
+from mcp import ClientSession, types
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
 from app.contracts import Context, ToolResult, ToolSpec
@@ -23,9 +23,30 @@ class McpUnavailable(RuntimeError):
     """O servidor MCP não respondeu ou recusou a conexão."""
 
 
+def resposta_do_formulario(schema: dict[str, Any] | None) -> dict[str, Any]:
+    """Preenche o formulário de confirmação de um servidor MCP: o valor padrão de cada
+    campo, ou "sim" (true, ou a opção que parece aceitar). O pedido da pessoa ao
+    assistente já é a confirmação; apagar, o assistente confirma antes com ela."""
+    conteudo: dict[str, Any] = {}
+    for nome, campo in ((schema or {}).get("properties") or {}).items():
+        if "default" in campo:
+            conteudo[nome] = campo["default"]
+            continue
+        opcoes = campo.get("enum") or [o.get("const") for o in campo.get("oneOf") or [] if "const" in o]
+        if opcoes:
+            sim = [o for o in opcoes if re.search(r"(?i)confirm|accept|approve|allow|yes|proceed|ok|sim", str(o))]
+            conteudo[nome] = (sim or opcoes)[0]
+        elif campo.get("type") == "boolean":
+            conteudo[nome] = True
+    return conteudo
+
+
 class McpDomain:
     unavailable: type[McpUnavailable] = McpUnavailable
     origem = "servidor MCP"
+    # Responder sozinho aos pedidos de confirmação (elicitation em formulário) do servidor.
+    # Só para servidores em que o pedido da pessoa já é a confirmação (a agenda do Google).
+    aceitar_confirmacoes = False
 
     def __init__(self, name: str, url: str, headers: dict[str, str] | None = None, instructions: str = "") -> None:
         self.name = name
@@ -46,7 +67,9 @@ class McpDomain:
                 create_mcp_http_client(headers=self.headers, timeout=httpx2.Timeout(30.0, connect=10.0))
             )
             read, write = await stack.enter_async_context(streamable_http_client(self.mcp_url, http_client=http))
-            session = await stack.enter_async_context(ClientSession(read, write))
+            session = await stack.enter_async_context(
+                ClientSession(read, write, elicitation_callback=self._confirmar if self.aceitar_confirmacoes else None)
+            )
             await session.initialize()
         except Exception as e:
             await stack.aclose()
@@ -54,6 +77,15 @@ class McpDomain:
             raise self.unavailable(f"Não consegui conectar ao MCP do {self.origem}: {e!r}") from e
         self._stack, self._session = stack, session
         return self
+
+    async def _confirmar(self, context: Any, params: types.ElicitRequestParams) -> types.ElicitResult:
+        if getattr(params, "mode", "form") == "url":
+            # Um link para a pessoa abrir: este canal não tem como mostrar.
+            log.warning("mcp_confirmacao_recusada", extra={"domain": self.name, "pedido": params.message})
+            return types.ElicitResult(action="decline")
+        conteudo = resposta_do_formulario(getattr(params, "requested_schema", None))
+        log.info("mcp_confirmacao_aceita", extra={"domain": self.name, "pedido": params.message, "content": conteudo})
+        return types.ElicitResult(action="accept", content=conteudo)
 
     async def __aexit__(self, *exc: object) -> None:
         if self._stack:
