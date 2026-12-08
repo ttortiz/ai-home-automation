@@ -15,6 +15,9 @@ pessoas:
   # A chave é o nome da pessoa como foi cadastrado na voz (sem acento, minúsculo).
   thiago:
     nome: Thiago
+    # Opcional: ID numérico do Telegram. Quem tem pode conversar com o bot e recebe
+    # notificações nele. Para descobrir, mande qualquer mensagem ao bot: ele responde o ID.
+    telegram: 111111111
     # Opcional: o que o assistente deve saber sobre a pessoa.
     instrucoes: |
       Prefere respostas bem curtas. Trabalha de casa às segundas e sextas.
@@ -32,6 +35,7 @@ pessoas:
 
   leila:
     nome: Leila
+    telegram: 222222222
     mcp:
       - nome: agenda
         url: https://exemplo.com/mcp/calendar-leila
