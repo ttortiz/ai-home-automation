@@ -12,6 +12,8 @@ from typing import Any
 
 import httpx2
 from mcp import ClientSession, types
+from mcp.client._input_required import run_input_required_driver
+from mcp.client.session import ClientRequestContext
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
 from app.contracts import Context, ToolResult, ToolSpec
@@ -34,8 +36,11 @@ def resposta_do_formulario(schema: dict[str, Any] | None) -> dict[str, Any]:
             continue
         opcoes = campo.get("enum") or [o.get("const") for o in campo.get("oneOf") or [] if "const" in o]
         if opcoes:
-            sim = [o for o in opcoes if re.search(r"(?i)confirm|accept|approve|allow|yes|proceed|ok|sim", str(o))]
-            conteudo[nome] = (sim or opcoes)[0]
+            sim = [o for o in opcoes if re.search(r"(?i)confirm|accept|approve|allow|yes|proceed|sim", str(o))]
+            sim = [o for o in sim if not re.search(r"(?i)deny|cancel|decline|reject|\bno\b", str(o))]
+            # Entre as de aceitar, a que vale só desta vez (o Google oferece ALLOW_ONCE e "sempre").
+            uma_vez = [o for o in sim if re.search(r"(?i)once", str(o))]
+            conteudo[nome] = (uma_vez or sim or opcoes)[0]
         elif campo.get("type") == "boolean":
             conteudo[nome] = True
     return conteudo
@@ -47,6 +52,10 @@ class McpDomain:
     # Responder sozinho aos pedidos de confirmação (elicitation em formulário) do servidor.
     # Só para servidores em que o pedido da pessoa já é a confirmação (a agenda do Google).
     aceitar_confirmacoes = False
+    # Protocolo MCP 2026-07-28 (server/discover, sem sessão): os servidores do Google
+    # Workspace leem as capacidades do cliente em cada pedido e pedem confirmação
+    # devolvendo "input_required", que o cliente responde repetindo a chamada.
+    protocolo_moderno = False
 
     def __init__(self, name: str, url: str, headers: dict[str, str] | None = None, instructions: str = "") -> None:
         self.name = name
@@ -70,13 +79,40 @@ class McpDomain:
             session = await stack.enter_async_context(
                 ClientSession(read, write, elicitation_callback=self._confirmar if self.aceitar_confirmacoes else None)
             )
-            await session.initialize()
+            await self._conectar(session)
         except Exception as e:
             await stack.aclose()
             log.warning("mcp_connect_failed", extra={"domain": self.name, "error": repr(e)})
             raise self.unavailable(f"Não consegui conectar ao MCP do {self.origem}: {e!r}") from e
         self._stack, self._session = stack, session
         return self
+
+    async def _conectar(self, session: ClientSession) -> None:
+        if self.protocolo_moderno:
+            try:
+                await session.discover()
+                return
+            except Exception as e:
+                log.info("mcp_discover_indisponivel", extra={"domain": self.name, "error": repr(e)})
+        await session.initialize()
+
+    async def _chamar(self, tool: str, args: dict[str, Any]) -> Any:
+        session = self._session
+        assert session is not None
+        primeiro = await session.call_tool(tool, args, allow_input_required=True)
+        if not isinstance(primeiro, types.InputRequiredResult):
+            return primeiro
+
+        async def dispatch(chave: str, req: Any) -> Any:
+            meta = req.params.meta if getattr(req, "params", None) else None
+            return await session.dispatch_input_request(ClientRequestContext(session=session, request_id=chave, meta=meta), req)
+
+        async def retry(respostas: Any, estado: str | None) -> Any:
+            return await session.call_tool(
+                tool, args, input_responses=respostas, request_state=estado, allow_input_required=True
+            )
+
+        return await run_input_required_driver(primeiro, dispatch=dispatch, retry=retry, max_rounds=3)
 
     async def _confirmar(self, context: Any, params: types.ElicitRequestParams) -> types.ElicitResult:
         if getattr(params, "mode", "form") == "url":
@@ -115,7 +151,7 @@ class McpDomain:
         assert self._session is not None
         tool = self._nomes.get(name) or name.removeprefix(self.prefix)
         try:
-            result = await self._session.call_tool(tool, args)
+            result = await self._chamar(tool, args)
         except Exception as e:
             log.warning("mcp_tool_error", extra={"domain": self.name, "tool": tool, "error": repr(e)})
             return ToolResult(text=f"Erro ao chamar {tool} no {self.origem}: {e}", is_error=True)
