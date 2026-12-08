@@ -2,6 +2,16 @@
 
 Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [documento de visão](visao.md).
 
+## 2026-12-08: Telegram para conversar e notificar
+
+Pedido da Leila: conversar com os agentes quando estiver fora de casa e receber notificações no celular. O app Companion do HA só notificaria; o Telegram faz as duas coisas.
+
+1. **Long polling, dentro do orquestrador.** Sem webhook, nada exposto à internet. O bot sobe junto com o app quando há `TELEGRAM_BOT_TOKEN`.
+2. **Quem pode falar está no `config/pessoal.yaml`** (campo `telegram`, o ID numérico). A identidade no banco é criada na primeira mensagem, então incluir alguém não exige reiniciar. Desconhecidos recebem só o próprio ID, para facilitar o cadastro.
+3. **Instruções por canal** em `config/assistente.yaml` (`canais`). No Telegram, respostas em texto puro, um pouco mais longas, e sem o atalho de "Pode continuar?", que é coisa da voz.
+4. **Notificação em dois caminhos:** a tool `notificar__enviar_mensagem` para o assistente ("avisa a Leila…") e `POST /v1/notificacoes` para automações do HA.
+5. **Fica para depois:** "me avisa quando…" (o assistente esperar um evento) e mensagens de voz no Telegram.
+
 ## 2026-12-08: Integrações pessoais por quem está falando
 
 Pedido do Thiago: conectar MCPs externos (e-mail, agenda) por pessoa, usando a identificação de voz para saber de quem é o pedido.

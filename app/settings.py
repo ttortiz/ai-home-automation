@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     # O serviço escuta em "::" (IPv6), como o app; 127.0.0.1 é recusado dentro do container.
     voz_url: str = "http://[::1]:8100"
 
+    # Telegram: conversar com o assistente por texto e receber notificações no celular.
+    # Token do bot criado no @BotFather; vazio desliga o canal.
+    telegram_bot_token: str = ""
+    # Mensagens com menos que isso de intervalo continuam a mesma conversa.
+    telegram_sessao_min: int = 30
+
     # Acesso à API: token compartilhado enviado no header X-API-Key.
     api_token: str = ""
 

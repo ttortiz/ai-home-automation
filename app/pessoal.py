@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 
 _DOMINIO = re.compile(r"^[a-z][a-z0-9_]{0,19}$")
 # Nomes que já são de domínios do sistema.
-_RESERVADOS = {"casa", "voz", "pesquisa"}
+_RESERVADOS = {"casa", "voz", "pesquisa", "notificar"}
 
 
 def slug(nome: str) -> str:
@@ -47,6 +47,9 @@ class Pessoa:
     nome: str
     instrucoes: str = ""
     mcp: list[Mcp] = field(default_factory=list)
+    # ID numérico da pessoa no Telegram: quem pode conversar com o bot e para onde
+    # vão as notificações dela.
+    telegram: int | None = None
 
 
 def _mcps(itens: list[dict[str, Any]] | None, onde: str) -> list[Mcp]:
@@ -66,11 +69,15 @@ def carregar(dados: dict[str, Any]) -> tuple[dict[str, Pessoa], list[Mcp]]:
     pessoas = {}
     for pid, p in (dados.get("pessoas") or {}).items():
         p = p or {}
+        tg = p.get("telegram")
+        if tg is not None and not re.fullmatch(r"-?\d{1,20}", str(tg).strip()):
+            raise ValueError(f"pessoas.{pid}: telegram deve ser o ID numérico da pessoa (ex.: 123456789).")
         pessoas[slug(pid)] = Pessoa(
             id=slug(pid),
             nome=str(p.get("nome") or pid),
             instrucoes=str(p.get("instrucoes") or "").strip(),
             mcp=_mcps(p.get("mcp"), f"pessoas.{pid}"),
+            telegram=int(str(tg).strip()) if tg is not None else None,
         )
     compartilhado = _mcps((dados.get("compartilhado") or {}).get("mcp"), "compartilhado")
     return pessoas, compartilhado
@@ -105,6 +112,14 @@ class ConfigPessoal:
             return None
         s = slug(nome)
         return self.pessoas.get(s) or next((p for p in self.pessoas.values() if slug(p.nome) == s), None)
+
+    def por_telegram(self, telegram_id: int) -> Pessoa | None:
+        self._recarregar()
+        return next((p for p in self.pessoas.values() if p.telegram == telegram_id), None)
+
+    def com_telegram(self) -> list[Pessoa]:
+        self._recarregar()
+        return [p for p in self.pessoas.values() if p.telegram is not None]
 
     def providers(self, nome: str | None, identificado: bool) -> list:
         """Domínios para quem está pedindo: uma nota sobre a pessoa, os MCPs dela e

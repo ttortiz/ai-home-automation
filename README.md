@@ -20,6 +20,7 @@ O agente de entrada é o orquestrador: um assistente geral que já tem as tools 
 - **Satélite de voz ESP32-S3-BOX-3B:** ver [guia do BOX-3](docs/guia-box3.md). A integração `custom_components/orquestrador` faz do orquestrador o agente de conversa do Assist.
 - **Quem está falando (opcional):** serviço `voz` local que identifica o Thiago ou a Leila pela voz, sem trocar a transcrição. Ver [guia](docs/guia-identificar-falante.md).
 - **Integrações pessoais:** MCPs de cada pessoa (agenda, e-mail) em `config/pessoal.yaml`, fora do Git, escolhidos por quem está falando. Ver [guia](docs/guia-integracoes-pessoais.md).
+- **Telegram (opcional):** conversar com o assistente por texto de fora de casa e receber avisos no celular, do assistente ou de automações do HA. Ver [guia](docs/guia-telegram.md).
 - **Orquestrador (este código):** API, página de teste, Postgres, log de ações e domínio casa via MCP. Falta a chave do Claude e o token do HA para o primeiro fluxo real. Ver [o que revisar](docs/revisar.md).
 
 ## Como rodar no Mac mini
@@ -53,7 +54,7 @@ Os testes usam um LLM falso, SQLite e um servidor MCP local; não gastam API nem
 
 ```
 app/
-  main.py               FastAPI: /health, /v1/messages, página de teste
+  main.py               FastAPI: /health, /v1/messages, /v1/notificacoes, página de teste
   orchestrator.py       agente de entrada: laço LLM + tools, histórico, log de ações, custo
   contracts.py          InboundMessage, Reply, ToolProvider, LLMClient
   llm/anthropic_client.py
@@ -61,6 +62,7 @@ app/
   agents/pesquisa.py    agente de pesquisa com busca na web, exposto como tool
   db.py                 users, identities, sessions, messages, actions
   channels/web/         página de teste
+  channels/telegram.py  bot do Telegram (long polling), notificações e a tool notificar__
 voz/                    serviço de identificação de voz (container próprio, opcional)
 custom_components/
   orquestrador/         integração do HA: agente de conversa que repassa ao orquestrador

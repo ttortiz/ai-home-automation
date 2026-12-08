@@ -12,9 +12,11 @@ from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel, Field
 
 from app.agents.pesquisa import WEB_SEARCH, PesquisaAgent
 from app.agents.voz import CadastroVoz, VozClient, VozDomain
+from app.channels.telegram import NotificarDomain, Notificador, TelegramApi, TelegramChannel
 from app.contracts import InboundMessage, Reply
 from app.db import Database
 from app.domains.casa import CasaDomain, ha_reachable
@@ -40,9 +42,13 @@ def setup_logging(level: str) -> None:
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
     logging.basicConfig(level=level, handlers=[handler], force=True)
+    # O httpx2 loga a URL de cada pedido, e a da Bot API do Telegram tem o token do bot.
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
 
 
-def build_orchestrator(settings: Settings, db: Database, config: dict) -> Orchestrator:
+def build_orchestrator(
+    settings: Settings, db: Database, config: dict, pessoal: ConfigPessoal, notificador: Notificador | None = None
+) -> Orchestrator:
     llm = AnthropicLLM(
         model=settings.llm_model,
         effort=settings.llm_effort,
@@ -65,6 +71,8 @@ def build_orchestrator(settings: Settings, db: Database, config: dict) -> Orches
         items = [CasaDomain(settings.ha_mcp_url, settings.ha_token, casa_instructions)]
         if cadastro:
             items.append(VozDomain(cadastro))
+        if notificador and notificador.api:
+            items.append(NotificarDomain(notificador))
         if settings.pesquisa_enabled:
             items.append(PesquisaAgent(pesquisa_llm))
         return items
@@ -76,7 +84,7 @@ def build_orchestrator(settings: Settings, db: Database, config: dict) -> Orches
         today=lambda: datetime.now(tz).date(),
         version=settings.app_version,
         cadastro=cadastro,
-        pessoal=ConfigPessoal(settings.pessoal_config),
+        pessoal=pessoal,
     )
 
 
@@ -90,10 +98,21 @@ async def lifespan(app: FastAPI):
     await db.seed_users(config.get("usuarios", []))
     app.state.settings = settings
     app.state.db = db
-    app.state.orchestrator = build_orchestrator(settings, db, config)
+    pessoal = ConfigPessoal(settings.pessoal_config)
+    telegram = TelegramApi(settings.telegram_bot_token) if settings.telegram_bot_token else None
+    app.state.notificador = Notificador(telegram, pessoal)
+    app.state.orchestrator = build_orchestrator(settings, db, config, pessoal, app.state.notificador)
     if not settings.api_token:
         logging.getLogger(__name__).warning("api_token_missing")
+    canal = None
+    if telegram:
+        bot = TelegramChannel(telegram, app.state.orchestrator, pessoal, db, settings.telegram_sessao_min)
+        canal = asyncio.create_task(bot.rodar())
     yield
+    if canal:
+        canal.cancel()
+        await asyncio.gather(canal, return_exceptions=True)
+        await telegram.fechar()
     await db.dispose()
 
 
@@ -122,6 +141,7 @@ async def health():
         "versao": s.app_version,
         "modelo": s.llm_model,
         "modelo_pesquisa": s.pesquisa_model if s.pesquisa_enabled else None,
+        "telegram": [p.nome for p in app.state.notificador.destinos()] if s.telegram_bot_token else None,
     }
     status = "ok" if db_ok and ha["ok"] else "degradado"
     return {"status": status, **checks}
@@ -168,6 +188,25 @@ async def post_message_stream(msg: InboundMessage) -> StreamingResponse:
             await task
 
     return StreamingResponse(lines(), media_type="application/x-ndjson")
+
+
+class Notificacao(BaseModel):
+    pessoa: str = Field(examples=["Leila", "todos"], min_length=1, max_length=60)
+    texto: str = Field(min_length=1, max_length=4000)
+
+
+@app.post("/v1/notificacoes", dependencies=[Depends(require_token)])
+async def post_notificacao(n: Notificacao):
+    """Manda uma mensagem no Telegram para alguém da casa. Feito para automações do
+    Home Assistant (rest_command) avisarem no celular."""
+    try:
+        para = await app.state.notificador.enviar(n.pessoa, n.texto)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except Exception as e:
+        logging.getLogger(__name__).warning("notificacao_falhou", extra={"error": str(e)})
+        raise HTTPException(502, "O Telegram não aceitou a mensagem.")
+    return {"enviada_para": para}
 
 
 @app.get("/", include_in_schema=False)

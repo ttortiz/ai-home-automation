@@ -37,6 +37,17 @@ resposta_ao_parar: Pronto.
 # resposta terminar. Vazio desliga o aviso.
 aviso_pesquisa: Estou pesquisando mais profundamente, aguarde só mais um instante, por favor.
 
+# Ajustes por canal. As instruções entram no prompt de quem fala por aquele canal.
+canais:
+  telegram:
+    # Texto digitado não vem cortado por pausa, então não há "Pode continuar?".
+    frase_cortada: false
+    instrucoes: |
+      Esta conversa é por texto, no Telegram, e a pessoa pode estar fora de casa. Ignore as
+      regras sobre fala e alto-falante: aqui pode responder com um pouco mais de detalhe e usar
+      listas curtas quando ajudarem, em texto puro, sem Markdown (sem asteriscos ou #).
+      A pessoa está identificada pelo Telegram, então "meu" e "minha" são dela.
+
 dominios:
   casa:
     instrucoes: |

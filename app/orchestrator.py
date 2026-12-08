@@ -125,7 +125,8 @@ class Orchestrator:
             db.add(Message(session_id=chat.id, role="user", content=user_msg["content"]))
             await db.commit()
 
-            if is_cut_off(msg.text):
+            canal = (self.config.get("canais") or {}).get(msg.channel) or {}
+            if canal.get("frase_cortada", True) and is_cut_off(msg.text):
                 # Frase cortada: pede o resto sem gastar uma chamada ao LLM. O pedaço
                 # seguinte chega nesta mesma conversa e o LLM junta as partes.
                 db.add(Message(session_id=chat.id, role="assistant", content=[{"type": "text", "text": CONTINUE_TEXT}]))
@@ -146,6 +147,8 @@ class Orchestrator:
             actions: list[ActionLog] = []
             async with AsyncExitStack() as stack:
                 tools, owner, notes = await self._open_providers(stack, extra)
+                if canal.get("instrucoes"):
+                    notes.insert(0, str(canal["instrucoes"]).strip())
                 tools = self._with_history_tools(tools, history)
                 system = self._system_prompt(notes)
                 text, continuar = await self._loop(db, ctx, system, history, tools, owner, actions, on_text)
