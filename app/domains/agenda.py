@@ -146,6 +146,10 @@ class GoogleAgendaMcp(McpDomain):
     por um gateway de MCPs depois é só mudar a URL (GOOGLE_AGENDA_MCP_URL)."""
 
     origem = "Google Agenda"
+    # O MCP do Google pede confirmação (elicitation) para criar, mudar e apagar eventos.
+    # O pedido da pessoa já é a confirmação, e apagar o assistente confirma antes com ela.
+    aceitar_confirmacoes = True
+    protocolo_moderno = True
 
     def __init__(self, google, refresh_token: str, dono: str, url: str = GOOGLE_AGENDA_MCP, tz: str = "America/Sao_Paulo") -> None:
         super().__init__(

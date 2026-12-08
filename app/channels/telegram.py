@@ -13,11 +13,14 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 import httpx2
+from sqlalchemy import func, select
 
 from app.contracts import Context, InboundMessage, ToolResult, ToolSpec
+from app.db import ChatSession, Message, resolve_user
 from app.orchestrator import UnknownIdentity
 from app.pessoal import ConfigPessoal, Pessoa, slug
 
@@ -207,13 +210,19 @@ class TelegramChannel:
 
     async def _conversar(self, chat_id: int, user_id: int, pessoa: Pessoa, texto: str) -> None:
         if texto.split()[0].split("@")[0].lower() in NOVA:
-            self.sessoes.pop(chat_id, None)
+            # Id vazio: a próxima mensagem começa conversa nova, sem buscar a anterior no banco.
+            self.sessoes[chat_id] = Sessao("", 0.0)
             await self.api.enviar(chat_id, f"Oi, {pessoa.nome}! Pode falar.")
             return
 
         agora = time.monotonic()
         s = self.sessoes.get(chat_id)
-        sessao = s.id if s and agora - s.ultima < self.sessao_s else None
+        if s is None:
+            # Depois de reiniciar o orquestrador (um deploy), a conversa da memória se perde:
+            # retoma a última do banco, se ela teve mensagem há menos de TELEGRAM_SESSAO_MIN.
+            sessao = await self._sessao_do_banco(user_id)
+        else:
+            sessao = s.id if s.id and agora - s.ultima < self.sessao_s else None
 
         async def avisar(t: str) -> None:
             await self.api.enviar(chat_id, t)
@@ -234,6 +243,36 @@ class TelegramChannel:
         self.sessoes[chat_id] = Sessao(reply.session_id, time.monotonic())
         if reply.text and not reply.silencio:
             await self.api.enviar(chat_id, reply.text)
+
+    async def _sessao_do_banco(self, user_id: int) -> str | None:
+        sessionmaker = getattr(self.db, "sessionmaker", None)
+        if sessionmaker is None:
+            return None
+        try:
+            async with sessionmaker() as db:
+                uid = await resolve_user(db, CANAL, str(user_id))
+                if uid is None:
+                    return None
+                ultima = (
+                    await db.execute(
+                        select(ChatSession.id, func.max(Message.created_at).label("quando"))
+                        .join(Message, Message.session_id == ChatSession.id)
+                        .where(ChatSession.user_id == uid, ChatSession.channel == CANAL)
+                        .group_by(ChatSession.id)
+                        .order_by(func.max(Message.created_at).desc())
+                        .limit(1)
+                    )
+                ).first()
+        except Exception:
+            log.warning("telegram_sessao_do_banco_falhou", exc_info=True)
+            return None
+        if ultima is None or ultima.quando is None:
+            return None
+        quando = ultima.quando if ultima.quando.tzinfo else ultima.quando.replace(tzinfo=timezone.utc)
+        if (datetime.now(timezone.utc) - quando).total_seconds() >= self.sessao_s:
+            return None
+        log.info("telegram_sessao_retomada", extra={"session_id": ultima.id})
+        return ultima.id
 
     async def _digitando(self, chat_id: int) -> None:
         # O "digitando..." some depois de 5 s; renova enquanto o assistente pensa.
