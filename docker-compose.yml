@@ -11,9 +11,10 @@ services:
     network_mode: host
     env_file: .env
     # config/ vem do Mac, não da imagem: assim o config/pessoal.yaml (segredos, fora do
-    # Git) não entra na imagem, e editar os arquivos não exige rebuild.
+    # Git) não entra na imagem, e editar os arquivos não exige rebuild. Com escrita,
+    # porque o cadastro pelo Telegram grava no pessoal.yaml.
     volumes:
-      - ./config:/srv/config:ro
+      - ./config:/srv/config
     environment:
       TZ: America/Sao_Paulo
       DATABASE_URL: postgresql+asyncpg://nucleo:${POSTGRES_PASSWORD:-nucleo}@127.0.0.1:5432/nucleo

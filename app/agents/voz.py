@@ -11,7 +11,7 @@ import re
 import time
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 import httpx2
 
@@ -94,6 +94,8 @@ class CadastroVoz:
     def __init__(self, cliente: VozClient, frases: list[str | tuple[str, str]] = FRASES) -> None:
         self.cliente = cliente
         self.frases = frases
+        # Próximo passo depois da voz (ex.: conectar o Telegram), falado no fim do cadastro.
+        self.ao_terminar: Callable[[str], Awaitable[str]] | None = None
         self._ativos: dict[str, Estado] = {}
 
     def ativo(self, session_id: str) -> bool:
@@ -149,7 +151,13 @@ class CadastroVoz:
                 "Confira se o serviço de voz está ligado e tente de novo.",
                 False,
             )
-        return Passo(f"{prefixo}Pronto! Gravei {e.gravadas} frases de {e.nome}. A partir de agora eu reconheço a voz de {e.nome}.", False)
+        texto = f"{prefixo}Pronto! Gravei {e.gravadas} frases de {e.nome}. A partir de agora eu reconheço a voz de {e.nome}."
+        if self.ao_terminar:
+            try:
+                texto += " " + (await self.ao_terminar(e.nome)).strip()
+            except Exception as err:
+                log.warning("cadastro_voz_proximo_passo_falhou", extra={"error": repr(err)})
+        return Passo(texto.strip(), False)
 
 
 class VozDomain:

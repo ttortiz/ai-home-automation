@@ -1,6 +1,8 @@
 # Configuração pessoal: integrações de cada pessoa da casa. TEM SEGREDOS.
 # Copie para config/pessoal.yaml (que fica fora do Git) e preencha.
-# O orquestrador relê o arquivo quando ele muda; não precisa reiniciar.
+# O orquestrador relê o arquivo quando ele muda; não precisa reiniciar. O cadastro pelo
+# Telegram também grava aqui (mantendo os comentários) e guarda a versão anterior em
+# pessoal.yaml.bak.
 #
 # Este arquivo diz quem mora na casa: os nomes vão para o assistente, e cada pessoa
 # pode falar com ele pela página de teste (web) e pelo Telegram.
@@ -23,6 +25,12 @@ pessoas:
     telegram: 111111111
     # Opcional: usuário para a página de teste (campo "Usuário" em Configuração).
     web: thiago
+    # Opcional: endereço secreto iCal da agenda (Google Agenda > Configurações > sua
+    # agenda > Integrar agenda). Só leitura. Quem já tem um MCP "agenda" não precisa.
+    # O cadastro pelo Telegram ("atualizar meus dados") preenche isto e o "instrucoes".
+    # agenda_ical: https://calendar.google.com/calendar/ical/.../basic.ics
+    # Preenchido pelo login do Google no cadastro pelo Telegram (agenda com escrita):
+    # google_token: 1//0g...
     # Opcional: o que o assistente deve saber sobre a pessoa.
     instrucoes: |
       Prefere respostas bem curtas. Trabalha de casa às segundas e sextas.

@@ -102,7 +102,7 @@ class Orchestrator:
                 chat = ChatSession(user_id=user_id, channel=msg.channel)
                 db.add(chat)
                 await db.flush()
-            ctx = Context(user_id=user_id, session_id=chat.id, channel=msg.channel)
+            ctx = Context(user_id=user_id, session_id=chat.id, channel=msg.channel, external_id=msg.external_user_id)
 
             if is_stop(msg.text):
                 # Nada vai para o histórico: é como se a frase não tivesse sido dita.
