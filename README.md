@@ -21,6 +21,7 @@ O agente de entrada é o orquestrador: um assistente geral que já tem as tools 
 - **Quem está falando (opcional):** serviço `voz` local que identifica o Thiago ou a Leila pela voz, sem trocar a transcrição. Ver [guia](docs/guia-identificar-falante.md).
 - **Integrações pessoais:** MCPs de cada pessoa (agenda, e-mail) em `config/pessoal.yaml`, fora do Git, escolhidos por quem está falando. Ver [guia](docs/guia-integracoes-pessoais.md).
 - **Google Agenda (opcional):** cada pessoa conecta a própria agenda pelo Telegram; o assistente lê e marca compromissos. Ver [guia](docs/guia-google.md).
+- **Lembretes, alarmes e ações agendadas:** "me lembra daqui a 10 minutos", "liga o ar às 22h", "me acorda amanhã às 7". Avisa no Telegram ou nos alto-falantes da casa. Ver [decisões](docs/decisoes.md).
 - **Telegram (opcional):** conversar com o assistente por texto de fora de casa e receber avisos no celular, do assistente ou de automações do HA. Ver [guia](docs/guia-telegram.md).
 - **Orquestrador (este código):** API, página de teste, Postgres, log de ações e domínio casa via MCP. Falta a chave do Claude e o token do HA para o primeiro fluxo real. Ver [o que revisar](docs/revisar.md).
 
@@ -62,9 +63,10 @@ app/
   llm/anthropic_client.py
   domains/casa.py       tools do MCP do Home Assistant
   agents/pesquisa.py    agente de pesquisa com busca na web, exposto como tool
-  db.py                 users, identities, sessions, messages, actions
+  db.py                 users, identities, sessions, messages, actions, agendamentos
   channels/web/         página de teste
   channels/telegram.py  bot do Telegram (long polling), notificações e a tool notificar__
+  agendador.py          lembretes, alarmes e ações agendadas: tools lembretes__ e o laço que entrega na hora
   cadastro.py           cadastro da pessoa: código para conectar o Telegram e ficha de dados
   domains/agenda.py     agenda do Google pelo MCP oficial (leitura e escrita) ou por iCal (só leitura)
   google.py             login do Google por pessoa (OAuth, colando o retorno no Telegram)

@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, select
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -76,6 +76,43 @@ class Action(Base):
     result: Mapped[str] = mapped_column(Text)
     duration_ms: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Agendamento(Base):
+    """Lembrete, alarme ou ação da casa marcado para depois (app/agendador.py).
+
+    O agendador nunca varre a tabela: guarda em memória a hora do próximo e só vai ao
+    banco quando ela chega ou quando algo é criado ou cancelado. As consultas olham só
+    os pendentes, por um índice parcial que contém apenas eles; os já feitos podem
+    acumular sem deixar nada mais lento.
+    """
+
+    __tablename__ = "agendamentos"
+    __table_args__ = (
+        Index(
+            "ix_agendamentos_pendentes",
+            "quando",
+            postgresql_where=text("status = 'pendente'"),
+            sqlite_where=text("status = 'pendente'"),
+        ),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Quem pediu (usuário do canal) e para quem é (nome no pessoal.yaml, se souber).
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    pessoa: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    canal: Mapped[str] = mapped_column(String(50))
+    tipo: Mapped[str] = mapped_column(String(20))  # "lembrete" | "acao"
+    # Lembrete: o recado. Ação: a instrução, que o assistente executa na hora.
+    texto: Mapped[str] = mapped_column(Text)
+    onde: Mapped[str] = mapped_column(String(20))  # "telegram" | "casa" | "ambos"
+    quando: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Dias da semana para repetir (0 = segunda), vazio = uma vez só.
+    repetir: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    # pendente -> executando -> feito | falhou | perdido; ou cancelado.
+    status: Mapped[str] = mapped_column(String(20), default="pendente")
+    resultado: Mapped[str | None] = mapped_column(Text, nullable=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    executado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Database:

@@ -28,5 +28,7 @@ Decisões que tomei sozinho na noite de 05/12 e o que depende de você. Tudo aqu
 
 ## Ainda não validado
 
+- **Anúncio no BOX-3 (lembretes e alarmes em casa, 09/12).** Usa `assist_satellite.announce` pela API REST do HA com o `HA_TOKEN`. Testado só com um HA falso. Para testar: pelo Telegram, "me lembra de beber água daqui a 1 minuto, em casa". Se não falar, veja no log `agendamento_executado` e o `resultado` na tabela `agendamentos`; o lembrete cai no Telegram como plano B.
+
 - **Autenticação do MCP com token de longa duração.** A documentação do HA só descreve OAuth. O código envia `Authorization: Bearer <HA_TOKEN>`. Testei contra um servidor MCP local, não contra o HA. Se o HA recusar, o `/health` continua ok, mas as respostas vão dizer que a casa está indisponível e o log mostra `ha_mcp_connect_failed`. Plano B: OAuth.
 - **Chamadas reais ao Claude.** Sem a chave, só testei com um LLM falso.

@@ -21,6 +21,9 @@ from app.turns import CONTINUE_TEXT, is_cut_off, is_stop
 
 log = logging.getLogger(__name__)
 
+CANAL_AGENDADOR = "agendador"
+SEM_NO_AGENDADOR = frozenset({"lembretes", "voz", "cadastro"})
+
 WEEKDAYS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
 
 
@@ -151,22 +154,56 @@ class Orchestrator:
             if self.pessoal:
                 if msg.falante:
                     extra = self.pessoal.providers(msg.falante, identificado=True)
+                    ctx.pessoa = self._nome_pessoa(msg.falante)
                 elif msg.falante == "":
                     extra = self.pessoal.providers(None, identificado=False)
                 else:
                     user = await db.get(User, user_id)
                     extra = self.pessoal.providers(user.name if user else None, identificado=True)
+                    ctx.pessoa = self._nome_pessoa(user.name if user else None)
 
-            actions: list[ActionLog] = []
-            async with AsyncExitStack() as stack:
-                tools, owner, notes = await self._open_providers(stack, extra)
-                if canal.get("instrucoes"):
-                    notes.insert(0, str(canal["instrucoes"]).strip())
-                tools = self._with_history_tools(tools, history)
-                system = self._system_prompt(notes)
-                text, continuar = await self._loop(db, ctx, system, history, tools, owner, actions, on_text)
-            await db.commit()
+            text, actions, continuar = await self._responder(db, ctx, history, extra, canal, on_text)
             return Reply(session_id=chat.id, text=text, actions=actions, continuar=continuar)
+
+    def _nome_pessoa(self, nome: str | None) -> str | None:
+        if not self.pessoal or not nome:
+            return None
+        busca = getattr(self.pessoal, "pessoa", None)
+        if busca is None:
+            return nome
+        p = busca(nome)
+        return p.nome if p else None
+
+    async def _responder(self, db, ctx, history, extra, canal, on_text=None, sem: set[str] = frozenset()):
+        actions: list[ActionLog] = []
+        async with AsyncExitStack() as stack:
+            tools, owner, notes = await self._open_providers(stack, extra, sem)
+            if canal.get("instrucoes"):
+                notes.insert(0, str(canal["instrucoes"]).strip())
+            tools = self._with_history_tools(tools, history)
+            system = self._system_prompt(notes)
+            text, continuar = await self._loop(db, ctx, system, history, tools, owner, actions, on_text)
+        await db.commit()
+        return text, actions, continuar
+
+    async def executar_agendado(self, user_id: int, pessoa: str | None, instrucao: str) -> str:
+        """Executa uma ação que alguém agendou antes (app/agendador.py), numa conversa
+        nova, com as tools de quem agendou. Devolve o que o assistente respondeu."""
+        canal = (self.config.get("canais") or {}).get(CANAL_AGENDADOR) or {}
+        async with self.db.sessionmaker() as db:
+            chat = ChatSession(user_id=user_id, channel=CANAL_AGENDADOR)
+            db.add(chat)
+            await db.flush()
+            ctx = Context(user_id=user_id, session_id=chat.id, channel=CANAL_AGENDADOR, pessoa=pessoa)
+            quem = f" por {pessoa}" if pessoa else ""
+            user_msg = {"role": "user", "content": [{"type": "text", "text": f"[Ação agendada{quem}] {instrucao}"}]}
+            db.add(Message(session_id=chat.id, role="user", content=user_msg["content"]))
+            await db.commit()
+            extra = self.pessoal.providers(pessoa, identificado=True) if self.pessoal and pessoa else []
+            # Sem agendar de novo (evita laço) e sem cadastros, que pedem conversa.
+            text, actions, _ = await self._responder(db, ctx, [user_msg], extra, canal, sem=SEM_NO_AGENDADOR)
+        log.info("agendado_executado", extra={"session_id": ctx.session_id, "tools": [a.tool for a in actions]})
+        return text
 
     def _with_history_tools(self, tools: list[ToolSpec], history: list[dict[str, Any]]) -> list[ToolSpec]:
         """A API exige declaradas as tools usadas no histórico. Se a agenda do Thiago
@@ -184,9 +221,11 @@ class Orchestrator:
             for n in missing
         ]
 
-    async def _open_providers(self, stack: AsyncExitStack, extra: list | None = None):
+    async def _open_providers(self, stack: AsyncExitStack, extra: list | None = None, sem: set[str] = frozenset()):
         tools, owner, notes = [], {}, []
         for provider in [*self.providers(), *(extra or [])]:
+            if provider.name in sem:
+                continue
             try:
                 await stack.enter_async_context(provider)
                 specs = await provider.list_tools()

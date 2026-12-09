@@ -59,6 +59,13 @@ class Settings(BaseSettings):
     assistant_config: Path = Path("config/assistente.yaml")
     # Integrações por pessoa, com segredos. Fora do Git (ver config/pessoal.example.yaml).
     pessoal_config: Path = Path("config/pessoal.yaml")
+    # Lembretes e ações agendadas (app/agendador.py).
+    # Alto-falantes onde os lembretes "em casa" são anunciados, separados por vírgula
+    # (ex.: assist_satellite.box_3_sala). Vazio = todos os assist_satellite do HA.
+    anuncio_satelites: str = ""
+    # Se o orquestrador estava fora na hora, até quantos minutos de atraso ainda executa.
+    # Mais que isso: lembrete chega no Telegram avisando do atraso; ação não é feita.
+    agendador_atraso_max_min: int = 30
     max_tool_rounds: int = 8
     log_level: str = "INFO"
     timezone: str = "America/Sao_Paulo"

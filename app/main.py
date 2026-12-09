@@ -14,6 +14,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.agendador import Agendador, AnuncioCasa, Entrega, LembretesDomain
 from app.agents.pesquisa import WEB_SEARCH, PesquisaAgent
 from app.agents.voz import CadastroVoz, VozClient, VozDomain
 from app.cadastro import CadastroDomain, Convites, Ficha
@@ -50,7 +51,7 @@ def setup_logging(level: str) -> None:
 
 def build_orchestrator(
     settings: Settings, db: Database, config: dict, pessoal: ConfigPessoal, notificador: Notificador | None = None,
-    cadastro_pessoa: CadastroDomain | None = None,
+    cadastro_pessoa: CadastroDomain | None = None, agendador: Agendador | None = None,
 ) -> Orchestrator:
     llm = AnthropicLLM(
         model=settings.llm_model,
@@ -85,6 +86,8 @@ def build_orchestrator(
             items.append(VozDomain(cadastro))
         if notificador and notificador.api:
             items.append(NotificarDomain(notificador))
+        if agendador:
+            items.append(LembretesDomain(agendador))
         if cadastro_pessoa:
             items.append(cadastro_pessoa)
         if settings.pesquisa_enabled:
@@ -132,19 +135,41 @@ async def lifespan(app: FastAPI):
 
         ficha = Ficha(pessoal, voz_cadastrada, google=google)
         cadastro_pessoa = CadastroDomain(pessoal, convites, ficha, telegram, lambda: telegram.username)
-    app.state.orchestrator = build_orchestrator(settings, db, config, pessoal, app.state.notificador, cadastro_pessoa)
+    notificador = app.state.notificador
+
+    def tem_telegram(nome: str) -> bool:
+        p = pessoal.pessoa(nome)
+        return bool(telegram and p and p.telegram is not None)
+
+    satelites = [s.strip() for s in settings.anuncio_satelites.split(",") if s.strip()]
+    agendador = Agendador(
+        db,
+        settings.timezone,
+        Entrega(
+            telegram=notificador.enviar if telegram else None,
+            tem_telegram=tem_telegram,
+            casa=AnuncioCasa(settings.ha_url, settings.ha_token, satelites),
+        ),
+        atraso_max_min=settings.agendador_atraso_max_min,
+    )
+    app.state.agendador = agendador
+    app.state.orchestrator = build_orchestrator(
+        settings, db, config, pessoal, notificador, cadastro_pessoa, agendador
+    )
+    agendador.executar = app.state.orchestrator.executar_agendado
+    tarefas = [asyncio.create_task(agendador.rodar())]
     if not settings.api_token:
         logging.getLogger(__name__).warning("api_token_missing")
-    canal = None
     if telegram:
         bot = TelegramChannel(
             telegram, app.state.orchestrator, pessoal, db, settings.telegram_sessao_min, convites=convites, ficha=ficha
         )
-        canal = asyncio.create_task(bot.rodar())
+        tarefas.append(asyncio.create_task(bot.rodar()))
     yield
-    if canal:
-        canal.cancel()
-        await asyncio.gather(canal, return_exceptions=True)
+    for t in tarefas:
+        t.cancel()
+    await asyncio.gather(*tarefas, return_exceptions=True)
+    if telegram:
         await telegram.fechar()
     await db.dispose()
 

@@ -52,6 +52,16 @@ canais:
       regras sobre fala e alto-falante: aqui pode responder com um pouco mais de detalhe e usar
       listas curtas quando ajudarem, em texto puro, sem Markdown (sem asteriscos ou #).
       A pessoa está identificada pelo Telegram, então "meu" e "minha" são dela.
+  # Ações agendadas (app/agendador.py): a instrução que a pessoa deixou chega na hora
+  # marcada, sem ninguém do outro lado para responder.
+  agendador:
+    frase_cortada: false
+    instrucoes: |
+      Esta mensagem é uma ação que a pessoa agendou antes e que chegou a hora de fazer.
+      Não há ninguém para responder perguntas agora: execute com as tools, sem perguntar e
+      sem pedir confirmação. A exceção são ações que destrancam, abrem ou desarmam algo: não
+      as faça e explique que precisam de confirmação na hora. Se não der para fazer, diga
+      por quê. Responda numa frase curta o que foi feito, que vai como aviso no celular.
 
 dominios:
   casa:
