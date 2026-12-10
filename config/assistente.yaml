@@ -77,6 +77,8 @@ dominios:
       não é confiável. Quando pedirem para ligar, desligar ou ajustar um desses aparelhos,
       envie o comando sempre, mesmo que o HA diga que ele já está no estado pedido. Pode
       comentar que o HA mostrava outro estado, mas nunca deixe de enviar o comando por isso.
+      Use o ligar ou desligar da própria entidade (climate, media_player), nunca um botão de
+      "power" que alterna: com o estado errado, ele ligaria o que era para desligar.
 
 # Usuários que não são pessoas. As pessoas da casa, e por onde cada uma fala com o
 # assistente (página de teste, Telegram), ficam em config/pessoal.yaml, fora do Git.
