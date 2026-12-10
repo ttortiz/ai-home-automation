@@ -342,7 +342,8 @@ class Agendador:
         resposta = (await self.executar(a.user_id, a.pessoa, a.texto)).strip() or "Feito."
         # O resultado volta pelo mesmo caminho do pedido: pela voz, falado em casa.
         if a.onde == "telegram":
-            await self._avisar(a, f"Ação agendada ({a.texto}): {resposta}")
+            # Só a resposta: a instrução guardada é para o assistente, não para a pessoa.
+            await self._avisar(a, resposta)
         else:
             await self._entregar(a, resposta)
         return "feito", resposta

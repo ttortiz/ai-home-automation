@@ -133,7 +133,7 @@ async def test_acao_da_casa_e_executada_na_hora_e_avisa(db):
     assert not r.is_error
     await c.rodar_ate(minutes=10)
     assert c.executadas == [(1, "Leila", "Ligue o ar-condicionado do quarto")]
-    assert c.telegram == [("Leila", "Ação agendada (Ligue o ar-condicionado do quarto): Liguei o ar do quarto.")]
+    assert c.telegram == [("Leila", "Liguei o ar do quarto.")]
 
 
 async def test_acao_muito_atrasada_nao_e_executada(db):
