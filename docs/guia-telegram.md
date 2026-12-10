@@ -4,7 +4,7 @@ Com o Telegram ligado, dá para:
 
 - **Conversar com o assistente por texto, de qualquer lugar.** É o mesmo assistente da voz, com a casa, a pesquisa e as integrações pessoais de quem está escrevendo.
 - **Pedir para avisar alguém:** "avisa a Leila que o jantar está pronto" ou "me manda essa receita". O assistente usa a tool `notificar__enviar_mensagem`.
-- **Receber avisos do Home Assistant** (máquina de lavar terminou, porta aberta…) por uma automação que chama o orquestrador.
+- **Receber avisos do Home Assistant** (máquina de lavar terminou, porta aberta…) por uma automação, com a entidade `notify` do Telegram de cada pessoa. Ver [guia de canais de aviso](guia-avisos.md).
 
 O bot usa long polling: o Mac mini pergunta ao Telegram se há mensagens novas. Nada fica exposto à internet e não precisa de HA Cloud nem de abrir porta no roteador.
 
@@ -67,30 +67,9 @@ Segurança: quem tiver o celular de vocês destravado com o Telegram aberto cont
 
 ## Avisos do Home Assistant
 
-O orquestrador tem `POST /v1/notificacoes`, com o mesmo `API_TOKEN` da página de teste. No `configuration.yaml` do HA:
+A integração do orquestrador cria uma entidade `notify` por pessoa com Telegram (e uma para todos). Numa automação, use a ação `notify.send_message` com essa entidade. Ver [guia de canais de aviso](guia-avisos.md).
 
-```yaml
-rest_command:
-  avisar:
-    url: "http://[IPv6-do-Mac-mini]:8000/v1/notificacoes"
-    method: POST
-    headers:
-      X-API-Key: !secret orquestrador_api_token
-    content_type: "application/json"
-    payload: '{"pessoa": "{{ pessoa }}", "texto": "{{ texto }}"}'
-```
-
-E numa automação:
-
-```yaml
-action:
-  - action: rest_command.avisar
-    data:
-      pessoa: todos        # ou Thiago, Leila
-      texto: "A máquina de lavar terminou."
-```
-
-Use o mesmo endereço que a integração do orquestrador já usa no HA. `pessoa` aceita o nome ou `todos`.
+Para quem prefere não usar a integração, o `POST /v1/notificacoes` continua disponível, com o mesmo `API_TOKEN` da página de teste e o corpo `{"pessoa": "Leila", "texto": "..."}` (`pessoa` aceita o nome ou `todos`).
 
 ## Ainda não faz
 
