@@ -267,3 +267,15 @@ async def test_orquestrador_executa_acao_agendada_sem_o_dominio_de_lembretes(db)
     assert [t.name for t in visto["tools"]] == ["casa__HassTurnOff"]
     assert "execute sem perguntar" in visto["system"]
     assert visto["messages"][0]["content"][0]["text"] == "[Ação agendada por Thiago] Apague a luz da sala"
+
+
+@pytest.mark.parametrize("fala", ["ok nabu, 10 minutos", "Okay Nabu, 6h30 da tarde", "meia hora", "às 7 da manhã"])
+def test_so_um_tempo_nao_e_frase_cortada(fala):
+    # "Nabu, 10 minutos" é um timer: vai para o LLM, sem "Pode continuar?".
+    from app.turns import is_cut_off
+
+    assert not is_cut_off(fala)
+
+
+def test_regra_do_timer_esta_nas_instrucoes():
+    assert "Regra do timer" in LembretesDomain.instructions
