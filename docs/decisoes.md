@@ -13,7 +13,8 @@ Pedido da Leila: "me lembra daqui a 10 minutos", "liga o ar daqui a 10 minutos",
 5. **Atraso:** se o orquestrador estava fora na hora, até 30 minutos (`AGENDADOR_ATRASO_MAX_MIN`) ainda executa. Mais que isso, o lembrete vai pelo Telegram avisando do atraso e a ação não é feita (ligar o ar horas depois pode ser pior). Repetição perdida é pulada. Se o app cair no meio de uma execução, ela não é repetida.
 6. **Alto-falantes:** os lembretes "em casa" usam `assist_satellite.announce` do HA pela API REST, nos satélites de `ANUNCIO_SATELITES` ou em todos. Padrão (pedido da Leila em 10/12): o aviso, e o resultado de uma ação, saem pelo mesmo canal do pedido, voz no alto-falante e Telegram no Telegram, a não ser que a pessoa peça outro ("me lembra no Telegram"). Se o anúncio falhar, vai no Telegram.
 7. **Hora sem o relógio no prompt.** O prompt só tem a data, para o cache de prompt valer o dia todo. Tempo relativo vai em minutos e a tool calcula a hora; para horário, o modelo manda a data e hora local, e a tool avisa se já passou.
-8. **Ainda não:** esperar um evento ("quando a máquina terminar"); isso continua sendo automação no HA.
+8. **Timer e alarme tocam (10/12):** tipo `alarme`. Em casa, ele fala o que é ("O timer de 2 minutos acabou."), toca um alarme de quatro toques duplos e fala de novo. O som é gerado pelo orquestrador e servido sem token em `/sons/alarme.wav`; o HA baixa por `ORQUESTRADOR_URL` ou, vazio, pelo endereço do Mac na rota até o `HA_URL`. Sem som, repete a frase com o toque padrão do HA.
+9. **Ainda não:** esperar um evento ("quando a máquina terminar"); isso continua sendo automação no HA.
 
 ## 2026-12-08: Agenda pelo MCP do Google Calendar, sem gateway por enquanto
 

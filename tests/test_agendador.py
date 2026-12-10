@@ -35,7 +35,7 @@ class FakeCasaAnuncio:
         self.falas: list[str] = []
         self.falha = falha
 
-    async def anunciar(self, texto):
+    async def anunciar(self, texto, alarme=False):
         if self.falha:
             raise RuntimeError("HA fora")
         self.falas.append(texto)
@@ -299,3 +299,51 @@ async def test_pela_voz_pedindo_no_telegram(db):
 def test_instrucoes_mandam_omitir_o_canal():
     assert "mesmo canal do pedido" in LembretesDomain.instructions
     assert "onde=casa" not in LembretesDomain.instructions
+
+
+async def test_timer_em_casa_fala_toca_o_alarme_e_fala_de_novo():
+    pedidos = []
+
+    def handler(req: httpx2.Request) -> httpx2.Response:
+        pedidos.append(json.loads(req.content or b"null"))
+        return httpx2.Response(200, json=[])
+
+    casa = AnuncioCasa(
+        "http://ha:8123", "tok", ["assist_satellite.box"], transport=httpx2.MockTransport(handler),
+        som_alarme=lambda: "http://mac:8000/sons/alarme.wav",
+    )
+    await casa.anunciar("O timer de 2 minutos acabou.", alarme=True)
+    assert [p.get("message") or p.get("media_id") for p in pedidos] == [
+        "O timer de 2 minutos acabou.", "http://mac:8000/sons/alarme.wav", "O timer de 2 minutos acabou.",
+    ]
+
+
+async def test_tipo_alarme_vai_com_toque(db):
+    class Casa(FakeCasaAnuncio):
+        async def anunciar(self, texto, alarme=False):
+            self.falas.append((texto, alarme))
+
+    c = Cenario(db, casa=Casa())
+    r = await c.chamar("agendar", canal="ha", tipo="alarme", texto="O timer de 2 minutos acabou.", em_minutos=2)
+    assert "alarme" in r.text
+    await c.rodar_ate(minutes=2)
+    assert c.casa.falas == [("O timer de 2 minutos acabou.", True)]
+
+
+def test_som_do_alarme_e_um_wav():
+    from app.som import alarme_wav
+
+    assert alarme_wav()[:4] == b"RIFF" and len(alarme_wav()) > 50_000
+
+
+def test_endpoint_do_som(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{tmp_path}/t.db")
+    main.get_settings.cache_clear()
+    with TestClient(main.app) as cli:
+        r = cli.get("/sons/alarme.wav")
+    main.get_settings.cache_clear()
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"

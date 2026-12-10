@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     # Se o orquestrador estava fora na hora, até quantos minutos de atraso ainda executa.
     # Mais que isso: lembrete chega no Telegram avisando do atraso; ação não é feita.
     agendador_atraso_max_min: int = 30
+    # Como o HA alcança este serviço (ex.: http://192.168.0.10:8000), para baixar o som do
+    # alarme. Vazio = descobre sozinho pela rota até o HA_URL, na porta 8000.
+    orquestrador_url: str = ""
     max_tool_rounds: int = 8
     log_level: str = "INFO"
     timezone: str = "America/Sao_Paulo"

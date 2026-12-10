@@ -37,7 +37,7 @@ log = logging.getLogger(__name__)
 DIAS = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"]
 DIAS_EXTENSO = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
 ONDE = ("telegram", "casa", "ambos")
-TIPOS = ("lembrete", "acao")
+TIPOS = ("lembrete", "alarme", "acao")
 # O relógio é conferido pelo menos a cada minuto (só em memória, sem banco).
 CONFERIR_S = 60.0
 LOTE = 50
@@ -72,17 +72,25 @@ def proxima_repeticao(depois_de: datetime, hora_local: datetime, dias: list[int]
 class AnuncioCasa:
     """Fala um texto nos satélites de voz do Home Assistant (assist_satellite.announce)."""
 
-    def __init__(self, ha_url: str, token: str, satelites: list[str] | None = None, transport=None) -> None:
+    def __init__(
+        self, ha_url: str, token: str, satelites: list[str] | None = None, transport=None,
+        som_alarme: Callable[[], str | None] | None = None,
+    ) -> None:
         self.base = ha_url.rstrip("/")
         self.token = token
         self.satelites = satelites or []
         self.transport = transport
+        # URL do som do alarme que o HA consegue baixar (/sons/alarme.wav deste serviço).
+        self.som_alarme = som_alarme
 
-    async def anunciar(self, texto: str) -> list[str]:
+    async def anunciar(self, texto: str, alarme: bool = False) -> list[str]:
+        """Fala `texto`. Com `alarme`: fala, toca o alarme e fala de novo. Sem a URL do
+        som, repete o texto com o toque padrão do HA antes de cada vez."""
         if not self.token:
             raise RuntimeError("HA_TOKEN não configurado.")
         headers = {"Authorization": f"Bearer {self.token}"}
-        async with httpx2.AsyncClient(timeout=20, transport=self.transport) as client:
+        # O HA só responde quando o anúncio termina de tocar.
+        async with httpx2.AsyncClient(timeout=90, transport=self.transport) as client:
             alvos = self.satelites
             if not alvos:
                 r = await client.get(self.base + "/api/states", headers=headers)
@@ -90,12 +98,26 @@ class AnuncioCasa:
                 alvos = [e["entity_id"] for e in r.json() if e.get("entity_id", "").startswith("assist_satellite.")]
             if not alvos:
                 raise RuntimeError("Nenhum alto-falante (assist_satellite) no Home Assistant.")
-            r = await client.post(
-                self.base + "/api/services/assist_satellite/announce",
-                headers=headers,
-                json={"entity_id": alvos, "message": texto},
-            )
-            r.raise_for_status()
+
+            async def anuncio(**dados: Any) -> None:
+                r = await client.post(
+                    self.base + "/api/services/assist_satellite/announce",
+                    headers=headers,
+                    json={"entity_id": alvos, **dados},
+                )
+                r.raise_for_status()
+
+            if not alarme:
+                await anuncio(message=texto)
+                return alvos
+            som = self.som_alarme() if self.som_alarme else None
+            await anuncio(message=texto)
+            if som:
+                await anuncio(media_id=som, preannounce=False)
+                await anuncio(message=texto, preannounce=False)
+            else:
+                for _ in range(2):
+                    await anuncio(message=texto)
         return alvos
 
 
@@ -284,9 +306,11 @@ class Agendador:
             self._acordar.set()
 
     async def _lembrete(self, a: Agendamento) -> tuple[str, str]:
-        return await self._entregar(a, a.texto.strip(), "⏰ ")
+        return await self._entregar(a, a.texto.strip(), "⏰ ", alarme=a.tipo == "alarme")
 
-    async def _entregar(self, a: Agendamento, texto: str, prefixo_telegram: str = "") -> tuple[str, str]:
+    async def _entregar(
+        self, a: Agendamento, texto: str, prefixo_telegram: str = "", alarme: bool = False
+    ) -> tuple[str, str]:
         """Fala em casa e/ou manda no Telegram, conforme `a.onde`, com plano B no outro."""
         feitos, erros = [], []
         onde = a.onde
@@ -296,7 +320,7 @@ class Agendador:
             try:
                 if not self.entrega.casa:
                     raise RuntimeError("anúncio em casa não configurado")
-                await self.entrega.casa.anunciar(texto)
+                await self.entrega.casa.anunciar(texto, alarme=alarme)
                 feitos.append("casa")
             except Exception as e:
                 erros.append(f"casa: {e}")
@@ -362,7 +386,7 @@ class Agendador:
         return f"{dia} às {local:%H:%M}"
 
     def descrever(self, a: Agendamento) -> str:
-        o = "lembrete" if a.tipo == "lembrete" else "ação"
+        o = {"lembrete": "lembrete", "alarme": "alarme"}.get(a.tipo, "ação")
         rep = ""
         if a.repetir:
             rep = " (repete: todos os dias)" if len(a.repetir) == 7 else " (repete: " + ", ".join(DIAS[d] for d in a.repetir) + ")"
@@ -383,11 +407,11 @@ class LembretesDomain:
         "escreva em texto a instrução completa e sem ambiguidade, como você mesmo vai lê-la na "
         "hora (ex.: \"Ligue o ar-condicionado do quarto em 23 graus\"); se não estiver claro qual "
         "aparelho, pergunte antes de agendar. Não execute a ação agora. Num lembrete, texto é o "
-        "recado pronto para a pessoa ouvir ou ler. Alarme é um lembrete, e despertador de todo dia usa repetir. Regra do timer: quando a mensagem inteira for só "
+        "recado pronto para a pessoa ouvir ou ler. Timer, alarme e despertador usam tipo alarme (toca um som de alarme em casa); despertador de todo dia usa repetir. Regra do timer: quando a mensagem inteira for só "
         "um tempo, sem mais nada e sem ser resposta a uma pergunta sua, agende na hora, sem "
-        "perguntar nada. Uma duração (\"10 minutos\", \"meia hora\") é um timer: lembrete com "
+        "perguntar nada. Uma duração (\"10 minutos\", \"meia hora\") é um timer: alarme com "
         "em_minutos e texto \"O timer de 10 minutos acabou.\". Um horário (\"6h30 da tarde\", "
-        "\"às 7\") é um alarme: lembrete com data_hora nesse horário e texto \"Alarme das 18:30.\". "
+        "\"às 7\") é um alarme: tipo alarme com data_hora nesse horário e texto \"Alarme das 18:30.\". "
         "Confirme só com \"Timer de 10 minutos marcado.\" ou \"Alarme marcado para 18:30.\". Depois de agendar, confirme numa frase curta com "
         "o horário que a tool devolveu. Para ver ou desmarcar, use lembretes__listar e "
         "lembretes__cancelar. Canal: por padrão o aviso sai pelo mesmo canal do pedido (pedido "
@@ -420,7 +444,7 @@ class LembretesDomain:
                 input_schema={
                     "type": "object",
                     "properties": {
-                        "tipo": {"type": "string", "enum": list(TIPOS), "description": "lembrete (avisar alguém) ou acao (fazer algo na casa)."},
+                        "tipo": {"type": "string", "enum": list(TIPOS), "description": "lembrete (avisar alguém), alarme (timer ou despertador: avisa com toque de alarme) ou acao (fazer algo na casa)."},
                         "texto": {"type": "string", "description": "Lembrete: o recado. Ação: a instrução completa a executar."},
                         "em_minutos": {"type": "number", "description": "Daqui a quantos minutos (ex.: 10; 2 horas = 120)."},
                         "data_hora": {"type": "string", "description": "Horário local, AAAA-MM-DDTHH:MM (ex.: 2026-12-10T07:00)."},
@@ -520,7 +544,7 @@ class LembretesDomain:
         if onde not in ONDE:
             # Padrão: o mesmo canal do pedido. Pela voz, fala em casa; por texto, no celular.
             onde = "casa" if ctx.channel == "ha" else "telegram"
-        if tipo == "lembrete" and onde != "casa" and not self.ag._tem_telegram(pessoa):
+        if tipo != "acao" and onde != "casa" and not self.ag._tem_telegram(pessoa):
             onde = "casa"
         a = await self.ag.criar(
             user_id=ctx.user_id, pessoa=pessoa, canal=ctx.channel, tipo=tipo, texto=texto, onde=onde,
