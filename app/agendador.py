@@ -284,7 +284,10 @@ class Agendador:
             self._acordar.set()
 
     async def _lembrete(self, a: Agendamento) -> tuple[str, str]:
-        texto = a.texto.strip()
+        return await self._entregar(a, a.texto.strip(), "⏰ ")
+
+    async def _entregar(self, a: Agendamento, texto: str, prefixo_telegram: str = "") -> tuple[str, str]:
+        """Fala em casa e/ou manda no Telegram, conforme `a.onde`, com plano B no outro."""
         feitos, erros = [], []
         onde = a.onde
         if onde in ("telegram", "ambos") and not self._tem_telegram(a.pessoa):
@@ -301,7 +304,7 @@ class Agendador:
                     onde = "telegram"  # o alto-falante falhou: avisa no celular
         if onde in ("telegram", "ambos"):
             try:
-                await self.entrega.telegram(a.pessoa, f"⏰ {texto}")
+                await self.entrega.telegram(a.pessoa, f"{prefixo_telegram}{texto}")
                 feitos.append("telegram")
             except Exception as e:
                 erros.append(f"telegram: {e}")
@@ -313,7 +316,11 @@ class Agendador:
         if self.executar is None:
             return "falhou", "Execução de ações não configurada."
         resposta = (await self.executar(a.user_id, a.pessoa, a.texto)).strip() or "Feito."
-        await self._avisar(a, f"Ação agendada ({a.texto}): {resposta}")
+        # O resultado volta pelo mesmo caminho do pedido: pela voz, falado em casa.
+        if a.onde == "telegram":
+            await self._avisar(a, f"Ação agendada ({a.texto}): {resposta}")
+        else:
+            await self._entregar(a, resposta)
         return "feito", resposta
 
     async def _perdido(self, a: Agendamento, quando: datetime) -> tuple[str, str]:
@@ -376,15 +383,17 @@ class LembretesDomain:
         "escreva em texto a instrução completa e sem ambiguidade, como você mesmo vai lê-la na "
         "hora (ex.: \"Ligue o ar-condicionado do quarto em 23 graus\"); se não estiver claro qual "
         "aparelho, pergunte antes de agendar. Não execute a ação agora. Num lembrete, texto é o "
-        "recado pronto para a pessoa ouvir ou ler. Alarme é um lembrete com onde=casa (ou ambos), "
-        "e despertador de todo dia usa repetir. Regra do timer: quando a mensagem inteira for só "
+        "recado pronto para a pessoa ouvir ou ler. Alarme é um lembrete, e despertador de todo dia usa repetir. Regra do timer: quando a mensagem inteira for só "
         "um tempo, sem mais nada e sem ser resposta a uma pergunta sua, agende na hora, sem "
         "perguntar nada. Uma duração (\"10 minutos\", \"meia hora\") é um timer: lembrete com "
         "em_minutos e texto \"O timer de 10 minutos acabou.\". Um horário (\"6h30 da tarde\", "
         "\"às 7\") é um alarme: lembrete com data_hora nesse horário e texto \"Alarme das 18:30.\". "
         "Confirme só com \"Timer de 10 minutos marcado.\" ou \"Alarme marcado para 18:30.\". Depois de agendar, confirme numa frase curta com "
         "o horário que a tool devolveu. Para ver ou desmarcar, use lembretes__listar e "
-        "lembretes__cancelar. Ainda não dá para esperar um evento (\"quando a máquina terminar\"), "
+        "lembretes__cancelar. Canal: por padrão o aviso sai pelo mesmo canal do pedido (pedido "
+        "pela voz é falado nos alto-falantes; pelo Telegram, vai no Telegram). Por isso omita "
+        "onde, a não ser que a pessoa peça outro canal com todas as letras (\"me lembra no "
+        "Telegram\", \"me avisa pelo alto-falante\", \"nos dois\"). Ainda não dá para esperar um evento (\"quando a máquina terminar\"), "
         "só horário."
     )
 
@@ -418,7 +427,10 @@ class LembretesDomain:
                         "onde": {
                             "type": "string",
                             "enum": list(ONDE),
-                            "description": "Como avisar: telegram (celular), casa (alto-falantes) ou ambos. Omitir = o padrão do canal.",
+                            "description": (
+                                "Só se a pessoa pedir outro canal explicitamente: telegram (celular), casa "
+                                "(alto-falantes) ou ambos. Omitido = o mesmo canal em que ela pediu."
+                            ),
                         },
                         "pessoa": {"type": "string", "description": "Para quem é, se não for quem está pedindo."},
                         "repetir": {
@@ -506,8 +518,8 @@ class LembretesDomain:
         pessoa = str(args.get("pessoa") or "").strip() or ctx.pessoa
         onde = args.get("onde")
         if onde not in ONDE:
-            # Padrão: quem pediu pela voz ouve em casa; quem pediu por texto recebe no celular.
-            onde = "casa" if ctx.channel == "ha" and tipo == "lembrete" else "telegram"
+            # Padrão: o mesmo canal do pedido. Pela voz, fala em casa; por texto, no celular.
+            onde = "casa" if ctx.channel == "ha" else "telegram"
         if tipo == "lembrete" and onde != "casa" and not self.ag._tem_telegram(pessoa):
             onde = "casa"
         a = await self.ag.criar(

@@ -279,3 +279,23 @@ def test_so_um_tempo_nao_e_frase_cortada(fala):
 
 def test_regra_do_timer_esta_nas_instrucoes():
     assert "Regra do timer" in LembretesDomain.instructions
+
+
+async def test_acao_pedida_pela_voz_responde_no_alto_falante(db):
+    c = Cenario(db)
+    await c.chamar("agendar", canal="ha", tipo="acao", texto="Ligue o ar do quarto", em_minutos=10)
+    await c.rodar_ate(minutes=10)
+    assert c.casa.falas == ["Liguei o ar do quarto."]
+    assert c.telegram == []
+
+
+async def test_pela_voz_pedindo_no_telegram(db):
+    c = Cenario(db)
+    await c.chamar("agendar", canal="ha", tipo="lembrete", texto="Ver a planta", em_minutos=1, onde="telegram")
+    await c.rodar_ate(minutes=1)
+    assert c.telegram == [("Leila", "⏰ Ver a planta")] and c.casa.falas == []
+
+
+def test_instrucoes_mandam_omitir_o_canal():
+    assert "mesmo canal do pedido" in LembretesDomain.instructions
+    assert "onde=casa" not in LembretesDomain.instructions
