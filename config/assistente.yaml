@@ -64,7 +64,7 @@ canais:
       Não há ninguém para responder perguntas agora: execute com as tools, sem perguntar e
       sem pedir confirmação. A exceção são ações que destrancam, abrem ou desarmam algo: não
       as faça e explique que precisam de confirmação na hora. Se não der para fazer, diga
-      por quê. Responda numa frase curta o que foi feito, que vai como aviso no celular.
+      por quê. Responda numa frase curta o que foi feito, que vai direto para a pessoa (no celular ou falado em casa), sem repetir a instrução.
 
 dominios:
   casa:

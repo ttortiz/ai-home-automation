@@ -11,7 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.agendador import Agendador, AnuncioCasa, Entrega, LembretesDomain
@@ -26,6 +26,7 @@ from app.domains.casa import CasaDomain, ha_reachable
 from app.llm.anthropic_client import AnthropicLLM
 from app.orchestrator import Orchestrator, UnknownIdentity
 from app.pessoal import ConfigPessoal, slug
+from app.som import alarme_wav, endereco_visto_por
 from app.settings import Settings, get_settings, load_assistant_config
 
 WEB_PAGE = Path(__file__).parent / "channels" / "web" / "index.html"
@@ -141,6 +142,10 @@ async def lifespan(app: FastAPI):
         p = pessoal.pessoa(nome)
         return bool(telegram and p and p.telegram is not None)
 
+    def som_alarme() -> str | None:
+        base = settings.orquestrador_url.rstrip("/") or endereco_visto_por(settings.ha_url, 8000)
+        return f"{base}/sons/alarme.wav" if base else None
+
     satelites = [s.strip() for s in settings.anuncio_satelites.split(",") if s.strip()]
     agendador = Agendador(
         db,
@@ -148,7 +153,7 @@ async def lifespan(app: FastAPI):
         Entrega(
             telegram=notificador.enviar if telegram else None,
             tem_telegram=tem_telegram,
-            casa=AnuncioCasa(settings.ha_url, settings.ha_token, satelites),
+            casa=AnuncioCasa(settings.ha_url, settings.ha_token, satelites, som_alarme=som_alarme),
         ),
         atraso_max_min=settings.agendador_atraso_max_min,
     )
@@ -266,6 +271,12 @@ async def post_notificacao(n: Notificacao):
         logging.getLogger(__name__).warning("notificacao_falhou", extra={"error": str(e)})
         raise HTTPException(502, "O Telegram não aceitou a mensagem.")
     return {"enviada_para": para}
+
+
+@app.get("/sons/alarme.wav", include_in_schema=False)
+async def som_do_alarme():
+    """Sem token: o Home Assistant baixa daqui o toque dos timers e alarmes."""
+    return Response(alarme_wav(), media_type="audio/wav")
 
 
 @app.get("/", include_in_schema=False)
