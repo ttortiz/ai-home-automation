@@ -326,9 +326,10 @@ class NotificarDomain:
         "Domínio notificar: a tool notificar__enviar_mensagem manda uma mensagem no Telegram "
         "para alguém da casa (por exemplo, \"avisa a Leila que o jantar está pronto\" ou "
         "\"me manda essa receita no celular\"). Escreva a mensagem já pronta para a pessoa ler, "
-        "dizendo de quem é o recado quando fizer sentido. Você ainda não consegue esperar um "
-        "evento acontecer para avisar depois (\"me avisa quando a máquina terminar\"): diga "
-        "isso e sugira uma automação no Home Assistant."
+        "dizendo de quem é o recado quando fizer sentido. Para avisar num horário futuro, use "
+        "lembretes__agendar, não esta tool. Você ainda não consegue esperar um evento acontecer "
+        "para avisar depois (\"me avisa quando a máquina terminar\"): diga isso e sugira uma "
+        "automação no Home Assistant."
     )
 
     def __init__(self, notificador: Notificador) -> None:

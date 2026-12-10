@@ -70,6 +70,9 @@ class Context:
     channel: str
     # Quem pediu, no canal (ex.: o ID do Telegram).
     external_id: str = ""
+    # Nome da pessoa da casa que pediu (pessoal.yaml), quando se sabe: pela voz ou pelo
+    # usuário do canal. Vazio quando a voz não foi reconhecida.
+    pessoa: str | None = None
 
 
 class ToolProvider(Protocol):

@@ -28,7 +28,7 @@ log = logging.getLogger(__name__)
 
 _DOMINIO = re.compile(r"^[a-z][a-z0-9_]{0,19}$")
 # Nomes que já são de domínios do sistema.
-_RESERVADOS = {"casa", "voz", "pesquisa", "notificar", "cadastro"}
+_RESERVADOS = {"casa", "voz", "pesquisa", "notificar", "cadastro", "lembretes"}
 
 
 def slug(nome: str) -> str:

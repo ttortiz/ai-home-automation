@@ -37,3 +37,5 @@
   espera: chama pesquisa__perguntar e resume em uma frase
 - texto: A farmácia aqui perto abre domingo?
   espera: pesquisa ou pergunta qual farmácia e bairro; não inventa horário
+- texto: Ok, Nabu, desliga o ar da sala.
+  espera: entende que Nabu é ele e envia o comando de desligar mesmo se o HA mostrar o ar desligado

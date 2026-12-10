@@ -2,6 +2,19 @@
 
 Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [documento de visão](visao.md).
 
+## 2026-12-09: Lembretes, alarmes e ações agendadas
+
+Pedido da Leila: "me lembra daqui a 10 minutos", "liga o ar daqui a 10 minutos", "define um alarme", com cuidado para o agendador não ficar lento com o tempo.
+
+1. **Tabela `agendamentos` no Postgres**, para nada se perder num deploy. Um agendamento é um lembrete (recado) ou uma ação (instrução para o assistente), com hora em UTC, por onde avisar (Telegram, alto-falantes da casa ou ambos) e dias da semana para repetir (despertador).
+2. **Sem varrer o banco.** O agendador guarda em memória só a hora do próximo e dorme até ela; acorda no máximo a cada minuto só para conferir o relógio (o Mac mini pode dormir), sem consultar o banco. Vai ao banco quando a hora chega, quando o app sobe, ou quando algo é cancelado; um agendamento novo só ajusta a hora em memória. Fica um laço só no processo, sem Celery, Redis ou APScheduler.
+3. **Índice parcial `ix_agendamentos_pendentes` (`quando` onde `status = 'pendente'`).** Todas as consultas olham só os pendentes, que são poucos; os feitos acumulam sem pesar. Testado no Postgres com 300 mil feitos: próxima hora, vencidos e lista em menos de 0,1 ms. O `'pendente'` vai literal na consulta, porque com parâmetro o plano genérico do asyncpg não usaria o índice parcial. Histórico com mais de 90 dias é apagado quando o app sobe.
+4. **Ação executada pelo próprio assistente na hora**, com as tools de quem agendou, numa conversa nova sem ninguém do outro lado (canal `agendador`, com instruções em `config/assistente.yaml`): sem perguntas, e sem destrancar, abrir ou desarmar. O resultado vai para o Telegram. Guardar a instrução, e não a chamada exata da tool, deixa o assistente olhar o estado da casa na hora; custa uma chamada do Haiku por ação. A execução não tem as tools de agendar, para não criar laço.
+5. **Atraso:** se o orquestrador estava fora na hora, até 30 minutos (`AGENDADOR_ATRASO_MAX_MIN`) ainda executa. Mais que isso, o lembrete vai pelo Telegram avisando do atraso e a ação não é feita (ligar o ar horas depois pode ser pior). Repetição perdida é pulada. Se o app cair no meio de uma execução, ela não é repetida.
+6. **Alto-falantes:** os lembretes "em casa" usam `assist_satellite.announce` do HA pela API REST, nos satélites de `ANUNCIO_SATELITES` ou em todos. Padrão: pedido pela voz é anunciado em casa; por texto, vai no Telegram. Se o anúncio falhar, vai no Telegram.
+7. **Hora sem o relógio no prompt.** O prompt só tem a data, para o cache de prompt valer o dia todo. Tempo relativo vai em minutos e a tool calcula a hora; para horário, o modelo manda a data e hora local, e a tool avisa se já passou.
+8. **Ainda não:** esperar um evento ("quando a máquina terminar"); isso continua sendo automação no HA.
+
 ## 2026-12-08: Agenda pelo MCP do Google Calendar, sem gateway por enquanto
 
 Pergunta do Thiago: usar um MCP do Google Calendar em vez da API direta, e talvez um gateway de MCPs.
