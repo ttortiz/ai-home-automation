@@ -22,6 +22,7 @@ O agente de entrada é o orquestrador: um assistente geral que já tem as tools 
 - **Integrações pessoais:** MCPs de cada pessoa (agenda, e-mail) em `config/pessoal.yaml`, fora do Git, escolhidos por quem está falando. Ver [guia](docs/guia-integracoes-pessoais.md).
 - **Google Agenda (opcional):** cada pessoa conecta a própria agenda pelo Telegram; o assistente lê e marca compromissos. Ver [guia](docs/guia-google.md).
 - **Lembretes, alarmes e ações agendadas:** "me lembra daqui a 10 minutos", "liga o ar às 22h", "me acorda amanhã às 7". Avisa no Telegram ou nos alto-falantes da casa. Ver [decisões](docs/decisoes.md).
+- **Canais de aviso no HA:** entidades `notify` para o Telegram de cada pessoa e para os alto-falantes, para usar em qualquer automação ("umidade abaixo de 40%, avisa no Telegram"). Ver [guia](docs/guia-avisos.md).
 - **Telegram (opcional):** conversar com o assistente por texto de fora de casa e receber avisos no celular, do assistente ou de automações do HA. Ver [guia](docs/guia-telegram.md).
 - **Orquestrador (este código):** API, página de teste, Postgres, log de ações e domínio casa via MCP. Falta a chave do Claude e o token do HA para o primeiro fluxo real. Ver [o que revisar](docs/revisar.md).
 
@@ -73,7 +74,8 @@ app/
 voz/                    serviço de identificação de voz (container próprio, opcional)
 custom_components/
   orquestrador/         integração do HA: agente de conversa que repassa ao orquestrador
-                        e fala para texto que identifica quem fala
+                        fala para texto que identifica quem fala
+                        e canais de aviso (notify) para Telegram e alto-falantes
 config/assistente.yaml  instruções e preços, sem dados pessoais
 config/pessoal.yaml     quem mora na casa, por onde fala (web, Telegram) e integrações, com segredos
                         (fora do Git; ver pessoal.example.yaml)

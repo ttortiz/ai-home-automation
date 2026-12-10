@@ -2,6 +2,14 @@
 
 Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [documento de visão](visao.md).
 
+## 2026-12-10: Canais de aviso como entidades notify no HA
+
+Pedido da Leila: o HA conhecer os dois canais de aviso (Telegram e voz) para montar automações do tipo "quando a umidade baixar, avisa em tal lugar", sem o assistente no meio.
+
+1. **Integração do HA 0.7.0 cria entidades `notify`**: uma de Telegram por pessoa (e uma para todos) e uma dos alto-falantes. Numa automação, é a ação padrão `notify.send_message`, que aparece no editor visual em Notificações. Nada de `rest_command` no `configuration.yaml`.
+2. **Telegram passa pelo orquestrador** (`POST /v1/notificacoes`), que é quem tem o bot e sabe quem tem Telegram. A lista de pessoas vem do `/health` quando a integração carrega; se o orquestrador estiver fora, só a parte notify tenta de novo, sem derrubar o agente de conversa.
+3. **Alto-falantes ficam no próprio HA** (`assist_satellite.announce` em todos os satélites), sem ida e volta ao orquestrador. Funciona mesmo com ele fora do ar.
+
 ## 2026-12-09: Lembretes, alarmes e ações agendadas
 
 Pedido da Leila: "me lembra daqui a 10 minutos", "liga o ar daqui a 10 minutos", "define um alarme", com cuidado para o agendador não ficar lento com o tempo.
