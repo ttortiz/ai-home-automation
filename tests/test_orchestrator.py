@@ -457,6 +457,12 @@ class CasaHA(FakeCasa):
         super().__init__()
         self.texto = texto
 
+    async def list_tools(self):
+        return [
+            ToolSpec(name=n, description="Desliga", input_schema={"type": "object"})
+            for n in ("casa__HassTurnOff", "casa__intent__HassTurnOff")
+        ]
+
     async def call(self, name, args, ctx):
         self.calls.append((name, args))
         return ToolResult(text=self.texto)
