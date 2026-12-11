@@ -447,7 +447,8 @@ async def test_without_speaker_text_is_unchanged(db):
 
 import json as _json
 
-HA_OK = _json.dumps({"response_type": "action_done", "data": {"targets": [], "success": [{"name": "Ar Sala", "type": "entity", "id": "climate.ar_sala"}], "failed": []}})
+# Formato real do MCP do HA (resposta de 11/12, ar da sala).
+HA_OK = _json.dumps({"speech": {}, "response_type": "action_done", "data": {"success": [{"name": "Ar Sala", "type": "entity", "id": "climate.sala_de_estar_ar_sala"}], "failed": []}})
 HA_FALHOU = _json.dumps({"response_type": "action_done", "data": {"success": [], "failed": [{"name": "Ar Sala"}]}})
 
 
@@ -461,8 +462,11 @@ class CasaHA(FakeCasa):
         return ToolResult(text=self.texto)
 
 
-async def test_turn_off_confirmed_skips_second_llm_call(db):
-    llm = ScriptedLLM([tool_turn()])
+@pytest.mark.parametrize("nome", ["casa__HassTurnOff", "casa__intent__HassTurnOff"])
+async def test_turn_off_confirmed_skips_second_llm_call(db, nome):
+    turn = tool_turn()
+    turn.tool_calls[0].name = nome
+    llm = ScriptedLLM([turn])
     reply = await make(db, llm, CasaHA(HA_OK)).handle(InboundMessage(channel="web", external_user_id="thiago", text="desliga o ar da sala"))
     assert reply.text == "Pronto, desliguei Ar Sala."
     assert len(llm.seen) == 1

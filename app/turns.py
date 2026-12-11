@@ -110,7 +110,8 @@ def confirmacao_direta(calls: list[Any], results: list[Any]) -> str | None:
         return None
     partes = []
     for call, result in zip(calls, results):
-        verbo = _VERBO.get(call.name.removeprefix("casa__")) if call.name.startswith("casa__") else None
+        # O MCP do HA nomeia as tools como "intent__HassTurnOff" (com o prefixo "casa__").
+        verbo = _VERBO.get(call.name.rsplit("__", 1)[-1]) if call.name.startswith("casa__") else None
         if not verbo or result.is_error or getattr(result, "resposta_final", None):
             return None
         nomes = _sucesso(result.text)
