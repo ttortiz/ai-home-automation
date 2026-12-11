@@ -298,7 +298,7 @@ async def test_version_goes_to_system_prompt(db):
 
 # --- Atalhos de voz: parar e frase cortada ---
 
-from app.turns import CONTINUE_TEXT, is_cut_off, is_stop  # noqa: E402
+from app.turns import CONTINUE_TEXT, is_cut_off, is_stop, strip_offer  # noqa: E402
 
 
 @pytest.mark.parametrize("text", ["Pare.", "para", "Okay Nabu, pare!", "Chega", "cancela", "Pode parar.", "Esquece"])
@@ -316,9 +316,39 @@ def test_cut_off(text):
     assert is_cut_off(text)
 
 
-@pytest.mark.parametrize("text", ["apaga tudo", "Que horas são?", "a da sala", "sala", "a", "liga a luz da sala", "o que é isso"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "apaga tudo", "Que horas são?", "a da sala", "sala", "a", "liga a luz da sala", "o que é isso",
+        # Casos reais que viravam "Pode continuar?": pergunta inteira e "é" no fim.
+        "Como é que você está?", "Adicione compromisso amanhã às 10:00. É.", "Como você está",
+    ],
+)
 def test_not_cut_off(text):
     assert not is_cut_off(text)
+
+
+@pytest.mark.parametrize(
+    "text, esperado",
+    [
+        ("Liguei o ar. Quer que eu faça mais alguma coisa?", "Liguei o ar."),
+        ("Pronto. Posso ajudar em mais alguma coisa?", "Pronto."),
+        ("Feito! Precisa de mais alguma coisa?", "Feito!"),
+        ("Apaguei. Tem mais alguma coisa que eu possa fazer?", "Apaguei."),
+        # Pergunta de verdade continua, e a oferta sozinha também (sobraria nada).
+        ("Qual luz? A da sala ou a do quarto?", "Qual luz? A da sala ou a do quarto?"),
+        ("Quer que eu pesquise preços?", "Quer que eu pesquise preços?"),
+        ("Posso ajudar em algo mais?", "Posso ajudar em algo mais?"),
+    ],
+)
+def test_strip_offer(text, esperado):
+    assert strip_offer(text) == esperado
+
+
+async def test_reply_drops_generic_offer(db):
+    llm = ScriptedLLM([text_turn("São 10h. Quer que eu faça mais alguma coisa?")])
+    reply = await make(db, llm, FakeCasa()).handle(InboundMessage(channel="web", external_user_id="thiago", text="que horas são"))
+    assert reply.text == "São 10h."
 
 
 async def test_stop_returns_silence_without_llm(db):

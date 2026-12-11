@@ -17,7 +17,7 @@ from sqlalchemy import select
 from app.contracts import ActionLog, Context, InboundMessage, LLMClient, LLMResponse, Reply, ToolCall, ToolProvider, ToolResult, ToolSpec
 from app.db import Action, ChatSession, Database, Message, User, resolve_user
 from app.llm.anthropic_client import LLMError
-from app.turns import CONTINUE_TEXT, is_cut_off, is_stop
+from app.turns import CONTINUE_TEXT, is_cut_off, is_stop, strip_offer
 
 log = logging.getLogger(__name__)
 
@@ -184,7 +184,8 @@ class Orchestrator:
             system = self._system_prompt(notes)
             text, continuar = await self._loop(db, ctx, system, history, tools, owner, actions, on_text)
         await db.commit()
-        return text, actions, continuar
+        # Sem "Quer mais alguma coisa?" no fim: na voz, isso reabre o microfone à toa.
+        return strip_offer(text), actions, continuar
 
     async def executar_agendado(self, user_id: int, pessoa: str | None, instrucao: str) -> str:
         """Executa uma ação que alguém agendou antes (app/agendador.py), numa conversa

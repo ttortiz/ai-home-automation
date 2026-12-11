@@ -143,3 +143,11 @@ Com o streaming de TTS, o aviso "Estou pesquisando…" só tocava no fim do proc
 ## "Nabu, pare" encerra a conversa com "Ok."
 
 Quando a conversa continua sozinha (o microfone reabre) e a pessoa já está falando com outra pessoa, ela diz "Nabu, pare". O nome "Nabu" no começo ou no fim da frase é ignorado, e também valem "pare de escutar" e "não é com você". A resposta ao parar virou "Ok." e não reabre o microfone. O pipeline do HA não captura "pare" com as intenções locais (só "cancela" e "esquece", que o HA também encerra).
+
+## 2026-12-11: Nabu cortando a fala e fazendo pergunta avulsa
+
+Pedido da Leila: o Nabu parava no meio da fala e fazia uma pergunta que não tinha a ver. O histórico das conversas no Mac mini mostrou três causas somadas.
+
+1. **"Pode continuar?" com falso positivo.** A regra de frase cortada tirava os acentos antes de olhar a última palavra, então "está" virava "esta" e "é" virava "e", e perguntas inteiras ("Como é que você está?") recebiam "Pode continuar?". Agora os acentos contam e uma frase que termina em "?" nunca é cortada.
+2. **Oferta genérica reabria o microfone.** O modelo ainda terminava respostas com "Quer que eu faça mais alguma coisa?", o que reabre a escuta sem wake word, e o BOX captava TV e conversa do ambiente. O orquestrador agora tira essa oferta do fim da resposta (`strip_offer` em `app/turns.py`); perguntas de verdade ("Qual luz?") continuam.
+3. **Fim de fala do BOX.** Continua em "default" (0,7 s de silêncio) até decisão; "relaxed" espera 1,25 s.

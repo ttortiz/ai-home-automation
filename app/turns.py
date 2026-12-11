@@ -53,6 +53,29 @@ def is_stop(text: str) -> bool:
 
 
 def is_cut_off(text: str) -> bool:
-    words = normalize(text).split()
+    # Pergunta inteira ("Como é que você está?") não é frase cortada.
+    if text.strip().endswith("?"):
+        return False
+    # Acentos contam: "é" e "está" fecham frase; só "e" e "esta" ficam penduradas.
+    t = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", text.lower())).strip()
+    words = _WAKE_END.sub("", _WAKE.sub("", t)).split()
     # Uma palavra só ("sala", "a") é resposta curta a uma pergunta, não frase cortada.
     return len(words) >= 2 and words[-1] in _DANGLING
+
+
+# Oferta genérica no fim da resposta ("Quer que eu faça mais alguma coisa?"). Na voz,
+# uma resposta que termina em pergunta reabre o microfone sem wake word, e aí o BOX
+# capta TV e conversa do ambiente. O prompt já pede para não oferecer, mas o modelo
+# às vezes oferece; por isso a oferta é tirada aqui.
+_OFFER = re.compile(
+    r"\s*(?:(?:e\s+)?(?:você\s+)?(?:quer|gostaria|deseja|precisa)(?:\s+de)?(?:\s+que\s+eu\s+\w+)?"
+    r"|posso\s+(?:te\s+)?(?:ajudar|fazer)(?:\s+(?:em|com))?|tem)"
+    r"\s+(?:mais\s+)?(?:alguma\s+coisa|algo|outra\s+coisa)(?:\s+mais)?(?:\s+\w+){0,4}\s*\?\s*$",
+    re.IGNORECASE,
+)
+
+
+def strip_offer(text: str) -> str:
+    """Tira do fim da resposta a oferta genérica de ajuda, se sobrar alguma resposta."""
+    sem = _OFFER.sub("", text).rstrip()
+    return sem if sem and sem != text.rstrip() and sem[-1] in ".!?…" else text
