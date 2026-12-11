@@ -9,8 +9,10 @@ esperando o alto-falante. Casos mais sutis de frase incompleta ficam com o LLM,
 instruído no system prompt.
 """
 
+import json
 import re
 import unicodedata
+from typing import Any
 
 CONTINUE_TEXT = "Pode continuar?"
 
@@ -79,3 +81,41 @@ def strip_offer(text: str) -> str:
     """Tira do fim da resposta a oferta genérica de ajuda, se sobrar alguma resposta."""
     sem = _OFFER.sub("", text).rstrip()
     return sem if sem and sem != text.rstrip() and sem[-1] in ".!?…" else text
+
+
+# Tools do HA que só ligam ou desligam. Quando o HA confirma que deu certo, a resposta
+# é uma frase fixa, sem pedir ao LLM para escrevê-la.
+_VERBO = {"HassTurnOn": "liguei", "HassTurnOff": "desliguei"}
+
+
+def _sucesso(texto: str) -> list[str] | None:
+    """Nomes do que o HA confirmou ter ligado/desligado, ou None se algo falhou ou o
+    resultado não é o JSON de intent do HA."""
+    try:
+        r = json.loads(texto)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(r, dict) or r.get("response_type") != "action_done":
+        return None
+    data = r.get("data") or {}
+    if data.get("failed"):
+        return None
+    nomes = [s.get("name") for s in data.get("success") or [] if isinstance(s, dict) and s.get("name")]
+    return nomes or None
+
+
+def confirmacao_direta(calls: list[Any], results: list[Any]) -> str | None:
+    """Frase de confirmação para uma rodada só de ligar/desligar que deu certo."""
+    if not calls or len(calls) != len(results):
+        return None
+    partes = []
+    for call, result in zip(calls, results):
+        verbo = _VERBO.get(call.name.removeprefix("casa__")) if call.name.startswith("casa__") else None
+        if not verbo or result.is_error or getattr(result, "resposta_final", None):
+            return None
+        nomes = _sucesso(result.text)
+        if not nomes:
+            return None
+        lista = nomes[0] if len(nomes) == 1 else ", ".join(nomes[:-1]) + " e " + nomes[-1]
+        partes.append(f"{verbo} {lista}")
+    return "Pronto, " + "; ".join(partes) + "."

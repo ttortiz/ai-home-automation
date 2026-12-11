@@ -151,3 +151,10 @@ Pedido da Leila: o Nabu parava no meio da fala e fazia uma pergunta que não tin
 1. **"Pode continuar?" com falso positivo.** A regra de frase cortada tirava os acentos antes de olhar a última palavra, então "está" virava "esta" e "é" virava "e", e perguntas inteiras ("Como é que você está?") recebiam "Pode continuar?". Agora os acentos contam e uma frase que termina em "?" nunca é cortada.
 2. **Oferta genérica reabria o microfone.** O modelo ainda terminava respostas com "Quer que eu faça mais alguma coisa?", o que reabre a escuta sem wake word, e o BOX captava TV e conversa do ambiente. O orquestrador agora tira essa oferta do fim da resposta (`strip_offer` em `app/turns.py`); perguntas de verdade ("Qual luz?") continuam.
 3. **Fim de fala do BOX.** Continua em "default" (0,7 s de silêncio) até decisão; "relaxed" espera 1,25 s.
+
+## 2026-12-11: Comandos básicos mais rápidos
+
+Pedido da Leila: o Nabu parecia mais lento em comandos básicos. As medições mostraram o orquestrador igual a antes (~3 a 4 s num comando da casa, com 2 chamadas ao LLM). O "relaxed" do fim de fala soma ~0,5 s por frase.
+
+1. **Confirmação direta.** Quando a primeira rodada do LLM só liga ou desliga algo (`HassTurnOn`/`HassTurnOff`) e o HA confirma que deu certo, a resposta é "Pronto, desliguei Ar Sala." sem a segunda chamada ao LLM. Com falha, ou com qualquer outra tool junto, o LLM escreve a resposta como antes.
+2. **Cache do prompt por 1 hora.** Com 5 minutos, quase todo comando regravava o system prompt e as tools (~10 mil tokens), porque os pedidos na casa vêm espaçados.

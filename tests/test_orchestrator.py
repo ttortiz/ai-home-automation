@@ -282,7 +282,7 @@ async def test_server_tools_go_after_domain_tools_and_haiku_skips_fallbacks():
     # Conversas abertas sobrevivem a mudanças no system prompt (data, versão, deploy).
     assert client.kwargs["betas"] == ["thinking-binding-controls-2026-08-01"]
     assert client.kwargs["thinking"]["block_binding"] == {"prefix_mismatch_behavior": "drop_block"}
-    assert client.kwargs["cache_control"] == {"type": "ephemeral"}
+    assert client.kwargs["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
     assert AnthropicLLM(model="claude-sonnet-5-5").use_fallbacks is True
 
 
@@ -441,3 +441,40 @@ async def test_without_speaker_text_is_unchanged(db):
     llm = ScriptedLLM([text_turn("Oi.")])
     await make(db, llm, FakeCasa()).handle(InboundMessage(channel="web", external_user_id="thiago", text="oi"))
     assert llm.seen[0]["messages"][-1]["content"][0]["text"] == "oi"
+
+
+# --- Confirmação direta de ligar/desligar, sem segunda chamada ao LLM ---
+
+import json as _json
+
+HA_OK = _json.dumps({"response_type": "action_done", "data": {"targets": [], "success": [{"name": "Ar Sala", "type": "entity", "id": "climate.ar_sala"}], "failed": []}})
+HA_FALHOU = _json.dumps({"response_type": "action_done", "data": {"success": [], "failed": [{"name": "Ar Sala"}]}})
+
+
+class CasaHA(FakeCasa):
+    def __init__(self, texto):
+        super().__init__()
+        self.texto = texto
+
+    async def call(self, name, args, ctx):
+        self.calls.append((name, args))
+        return ToolResult(text=self.texto)
+
+
+async def test_turn_off_confirmed_skips_second_llm_call(db):
+    llm = ScriptedLLM([tool_turn()])
+    reply = await make(db, llm, CasaHA(HA_OK)).handle(InboundMessage(channel="web", external_user_id="thiago", text="desliga o ar da sala"))
+    assert reply.text == "Pronto, desliguei Ar Sala."
+    assert len(llm.seen) == 1
+    async with db.sessionmaker() as s:
+        roles = [m.role for m in (await s.scalars(select(Message).order_by(Message.id))).all()]
+    # O histórico fecha com a fala do assistente, válido para a próxima rodada.
+    assert roles[-1] == "assistant"
+
+
+@pytest.mark.parametrize("texto", [HA_FALHOU, "Luz da sala desligada.", "{}"])
+async def test_turn_off_not_confirmed_asks_llm(db, texto):
+    llm = ScriptedLLM([tool_turn(), text_turn("Não consegui desligar o ar.")])
+    reply = await make(db, llm, CasaHA(texto)).handle(InboundMessage(channel="web", external_user_id="thiago", text="desliga o ar da sala"))
+    assert reply.text == "Não consegui desligar o ar."
+    assert len(llm.seen) == 2

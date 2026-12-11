@@ -76,7 +76,9 @@ class AnthropicLLM:
             "tools": [t.model_dump() for t in tools] + self.server_tools,
             "output_config": {"effort": self.effort},
             "thinking": THINKING,
-            "cache_control": {"type": "ephemeral"},
+            # 1 hora em vez de 5 minutos: na casa os pedidos vêm espaçados, e com 5 minutos
+            # quase todo comando pagava de novo a gravação do prompt (~10 mil tokens).
+            "cache_control": {"type": "ephemeral", "ttl": "1h"},
             "betas": [THINKING_BINDING_BETA],
         }
         if self.use_fallbacks:
