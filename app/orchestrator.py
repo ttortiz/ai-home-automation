@@ -17,7 +17,7 @@ from sqlalchemy import select
 from app.contracts import ActionLog, Context, InboundMessage, LLMClient, LLMResponse, Reply, ToolCall, ToolProvider, ToolResult, ToolSpec
 from app.db import Action, ChatSession, Database, Message, User, resolve_user
 from app.llm.anthropic_client import LLMError
-from app.turns import CONTINUE_TEXT, is_cut_off, is_stop
+from app.turns import CONTINUE_TEXT, confirmacao_direta, is_cut_off, is_stop, strip_offer
 
 log = logging.getLogger(__name__)
 
@@ -184,7 +184,8 @@ class Orchestrator:
             system = self._system_prompt(notes)
             text, continuar = await self._loop(db, ctx, system, history, tools, owner, actions, on_text)
         await db.commit()
-        return text, actions, continuar
+        # Sem "Quer mais alguma coisa?" no fim: na voz, isso reabre o microfone à toa.
+        return strip_offer(text), actions, continuar
 
     async def executar_agendado(self, user_id: int, pessoa: str | None, instrucao: str) -> str:
         """Executa uma ação que alguém agendou antes (app/agendador.py), numa conversa
@@ -266,7 +267,7 @@ class Orchestrator:
     async def _loop(self, db, ctx, system, history, tools, owner, actions, on_text=None) -> tuple[str, bool]:
         last: LLMResponse | None = None
         warned = False
-        for _ in range(self.max_rounds):
+        for rodada in range(self.max_rounds):
             try:
                 last = await self.llm.complete(system, history, tools)
             except LLMError as e:
@@ -310,6 +311,15 @@ class Orchestrator:
             history.append(tool_msg)
             db.add(Message(session_id=ctx.session_id, role="user", content=tool_msg["content"]))
             await db.commit()
+            if rodada == 0 and (direta := confirmacao_direta(last.tool_calls, results)):
+                # Ligar/desligar que o HA confirmou logo na primeira rodada: a frase sai
+                # pronta, sem uma segunda chamada ao LLM só para escrevê-la (~1 s a menos).
+                # Pedidos com mais passos ("desliga o ar e me diz a temperatura") costumam
+                # vir com as tools juntas, e aí outra tool tira o atalho.
+                db.add(Message(session_id=ctx.session_id, role="assistant", content=[{"type": "text", "text": direta}]))
+                await db.commit()
+                log.info("confirmacao_direta", extra={"session_id": ctx.session_id})
+                return direta, False
             final = next((r for r in results if r.resposta_final), None)
             if final:
                 # A tool já decidiu o que falar (ex.: primeira frase do cadastro de voz).

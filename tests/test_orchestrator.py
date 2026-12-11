@@ -282,7 +282,7 @@ async def test_server_tools_go_after_domain_tools_and_haiku_skips_fallbacks():
     # Conversas abertas sobrevivem a mudanças no system prompt (data, versão, deploy).
     assert client.kwargs["betas"] == ["thinking-binding-controls-2026-08-01"]
     assert client.kwargs["thinking"]["block_binding"] == {"prefix_mismatch_behavior": "drop_block"}
-    assert client.kwargs["cache_control"] == {"type": "ephemeral"}
+    assert client.kwargs["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
     assert AnthropicLLM(model="claude-sonnet-5-5").use_fallbacks is True
 
 
@@ -298,7 +298,7 @@ async def test_version_goes_to_system_prompt(db):
 
 # --- Atalhos de voz: parar e frase cortada ---
 
-from app.turns import CONTINUE_TEXT, is_cut_off, is_stop  # noqa: E402
+from app.turns import CONTINUE_TEXT, is_cut_off, is_stop, strip_offer  # noqa: E402
 
 
 @pytest.mark.parametrize("text", ["Pare.", "para", "Okay Nabu, pare!", "Chega", "cancela", "Pode parar.", "Esquece"])
@@ -316,9 +316,39 @@ def test_cut_off(text):
     assert is_cut_off(text)
 
 
-@pytest.mark.parametrize("text", ["apaga tudo", "Que horas são?", "a da sala", "sala", "a", "liga a luz da sala", "o que é isso"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "apaga tudo", "Que horas são?", "a da sala", "sala", "a", "liga a luz da sala", "o que é isso",
+        # Casos reais que viravam "Pode continuar?": pergunta inteira e "é" no fim.
+        "Como é que você está?", "Adicione compromisso amanhã às 10:00. É.", "Como você está",
+    ],
+)
 def test_not_cut_off(text):
     assert not is_cut_off(text)
+
+
+@pytest.mark.parametrize(
+    "text, esperado",
+    [
+        ("Liguei o ar. Quer que eu faça mais alguma coisa?", "Liguei o ar."),
+        ("Pronto. Posso ajudar em mais alguma coisa?", "Pronto."),
+        ("Feito! Precisa de mais alguma coisa?", "Feito!"),
+        ("Apaguei. Tem mais alguma coisa que eu possa fazer?", "Apaguei."),
+        # Pergunta de verdade continua, e a oferta sozinha também (sobraria nada).
+        ("Qual luz? A da sala ou a do quarto?", "Qual luz? A da sala ou a do quarto?"),
+        ("Quer que eu pesquise preços?", "Quer que eu pesquise preços?"),
+        ("Posso ajudar em algo mais?", "Posso ajudar em algo mais?"),
+    ],
+)
+def test_strip_offer(text, esperado):
+    assert strip_offer(text) == esperado
+
+
+async def test_reply_drops_generic_offer(db):
+    llm = ScriptedLLM([text_turn("São 10h. Quer que eu faça mais alguma coisa?")])
+    reply = await make(db, llm, FakeCasa()).handle(InboundMessage(channel="web", external_user_id="thiago", text="que horas são"))
+    assert reply.text == "São 10h."
 
 
 async def test_stop_returns_silence_without_llm(db):
@@ -411,3 +441,50 @@ async def test_without_speaker_text_is_unchanged(db):
     llm = ScriptedLLM([text_turn("Oi.")])
     await make(db, llm, FakeCasa()).handle(InboundMessage(channel="web", external_user_id="thiago", text="oi"))
     assert llm.seen[0]["messages"][-1]["content"][0]["text"] == "oi"
+
+
+# --- Confirmação direta de ligar/desligar, sem segunda chamada ao LLM ---
+
+import json as _json
+
+# Formato real do MCP do HA (resposta de 11/12, ar da sala).
+HA_OK = _json.dumps({"speech": {}, "response_type": "action_done", "data": {"success": [{"name": "Ar Sala", "type": "entity", "id": "climate.sala_de_estar_ar_sala"}], "failed": []}})
+HA_FALHOU = _json.dumps({"response_type": "action_done", "data": {"success": [], "failed": [{"name": "Ar Sala"}]}})
+
+
+class CasaHA(FakeCasa):
+    def __init__(self, texto):
+        super().__init__()
+        self.texto = texto
+
+    async def list_tools(self):
+        return [
+            ToolSpec(name=n, description="Desliga", input_schema={"type": "object"})
+            for n in ("casa__HassTurnOff", "casa__intent__HassTurnOff")
+        ]
+
+    async def call(self, name, args, ctx):
+        self.calls.append((name, args))
+        return ToolResult(text=self.texto)
+
+
+@pytest.mark.parametrize("nome", ["casa__HassTurnOff", "casa__intent__HassTurnOff"])
+async def test_turn_off_confirmed_skips_second_llm_call(db, nome):
+    turn = tool_turn()
+    turn.tool_calls[0].name = nome
+    llm = ScriptedLLM([turn])
+    reply = await make(db, llm, CasaHA(HA_OK)).handle(InboundMessage(channel="web", external_user_id="thiago", text="desliga o ar da sala"))
+    assert reply.text == "Pronto, desliguei Ar Sala."
+    assert len(llm.seen) == 1
+    async with db.sessionmaker() as s:
+        roles = [m.role for m in (await s.scalars(select(Message).order_by(Message.id))).all()]
+    # O histórico fecha com a fala do assistente, válido para a próxima rodada.
+    assert roles[-1] == "assistant"
+
+
+@pytest.mark.parametrize("texto", [HA_FALHOU, "Luz da sala desligada.", "{}"])
+async def test_turn_off_not_confirmed_asks_llm(db, texto):
+    llm = ScriptedLLM([tool_turn(), text_turn("Não consegui desligar o ar.")])
+    reply = await make(db, llm, CasaHA(texto)).handle(InboundMessage(channel="web", external_user_id="thiago", text="desliga o ar da sala"))
+    assert reply.text == "Não consegui desligar o ar."
+    assert len(llm.seen) == 2
