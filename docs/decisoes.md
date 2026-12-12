@@ -2,6 +2,14 @@
 
 Registro curto das decisões do projeto, mais recentes primeiro. Complementa o [documento de visão](visao.md).
 
+## 2026-12-12: Ignorar outras vozes durante a escuta
+
+Pedido da Leila: com a TV ligada, o BOX ficava escutando sem parar.
+
+1. **Escuta só de quem começou a falar**, na fala para texto da integração (0.8.0), antes da transcrição. Trechos de 1,5 s, a cada 0,5 s, vão para o serviço de voz (`/v1/escuta`), que os compara com o primeiro trecho com voz e com o perfil da pessoa, se ela for cadastrada. Quando só sobra outra voz por 1 s, a integração para de mandar áudio e a transcrição fecha.
+2. **Não atrasa o áudio.** As comparações rodam em paralelo e, se o serviço falhar, a escuta segue normal. Silêncio é neutro, para não cortar pausas.
+3. **Fácil de desligar:** interruptor `Ignorar outras vozes` no HA, desligado por padrão. Os parâmetros ficam nas opções da integração e no `.env`.
+4. **Vale para qualquer microfone** que use o pipeline do HA, incluindo o BOX-3 e o futuro XVF3800. Fala sobreposta continua passando.
 ## 2026-12-10: Canais de aviso como entidades notify no HA
 
 Pedido da Leila: o HA conhecer os dois canais de aviso (Telegram e voz) para montar automações do tipo "quando a umidade baixar, avisa em tal lugar", sem o assistente no meio.

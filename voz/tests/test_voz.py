@@ -111,3 +111,29 @@ def test_renomear_mantem_amostras(client):
     assert client.get("/v1/pessoas", headers=TOK).json() == [{"id": "thiago", "nome": "Thiago", "amostras": 1}]
     assert falar(client, 200)["nome"] == "Thiago"
     assert client.post("/v1/pessoas/ninguem/renomear?nome=X", headers=TOK).status_code == 404
+
+
+def _trecho(client, sid, freq, segundos=1.5, vol=0.3):
+    audio = tom(freq, segundos) * (vol / 0.3)
+    r = client.post(f"/v1/escuta/{sid}/trecho", content=pcm(audio), headers=TOK)
+    assert r.status_code == 200
+    return r.json()
+
+
+def test_escuta_separa_quem_comecou_de_outra_voz(client):
+    sid = client.post("/v1/escuta", headers=TOK).json()["escuta"]
+    assert _trecho(client, sid, 200, vol=0.001)["estado"] == "silencio"
+    assert _trecho(client, sid, 200)["estado"] == "referencia"
+    assert _trecho(client, sid, 205)["estado"] == "alvo"
+    assert _trecho(client, sid, 2500)["estado"] == "outra"  # a TV
+    assert _trecho(client, sid, 200, vol=0.002)["estado"] == "silencio"
+    assert client.delete(f"/v1/escuta/{sid}", headers=TOK).json() == {"ok": True}
+    assert client.post(f"/v1/escuta/{sid}/trecho", content=pcm(tom(200)), headers=TOK).status_code == 404
+
+
+def test_escuta_usa_o_perfil_de_quem_e_cadastrado(client):
+    r = falar(client, 200)
+    client.post(f"/v1/pessoas/thiago/gravacoes/{r['clip']}?nome=Thiago", headers=TOK)
+    sid = client.post("/v1/escuta", headers=TOK).json()["escuta"]
+    assert _trecho(client, sid, 200)["pessoa"] == "thiago"
+    assert _trecho(client, sid, 200)["estado"] == "alvo"

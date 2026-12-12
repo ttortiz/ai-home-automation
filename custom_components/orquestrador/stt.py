@@ -16,7 +16,18 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import CONF_API_TOKEN, CONF_IDENTIFICAR, CONF_STT_BASE, CONF_URL, CONF_VOZ_URL, DEFAULT_STT_BASE, DOMAIN
+from .const import (
+    CONF_ALVO_FIM_S,
+    CONF_API_TOKEN,
+    CONF_IDENTIFICAR,
+    CONF_STT_BASE,
+    CONF_URL,
+    CONF_VOZ_URL,
+    DEFAULT_ALVO_FIM_S,
+    DEFAULT_STT_BASE,
+    DOMAIN,
+)
+from .escuta import Escuta
 from .voz import identificar, url_padrao
 
 _LOGGER = logging.getLogger(__name__)
@@ -83,12 +94,19 @@ class OrquestradorSTT(stt.SpeechToTextEntity):
             and metadata.bit_rate == stt.AudioBitRates.BITRATE_16
             and metadata.channel == stt.AudioChannels.CHANNEL_MONO
         )
-        if not opts.get(CONF_IDENTIFICAR) or not pcm_mono_16:
+        falantes = self.entry.runtime_data
+        identificar_ligado = bool(opts.get(CONF_IDENTIFICAR))
+        if not pcm_mono_16 or not (identificar_ligado or falantes.ignorar_outras_vozes):
             return await base.internal_async_process_audio_stream(metadata, stream)
 
         hass, data = self.hass, self.entry.data
         url = opts.get(CONF_VOZ_URL) or url_padrao(data[CONF_URL])
-        falantes = self.entry.runtime_data
+        taxa = int(metadata.sample_rate)
+        escuta = (
+            Escuta(hass, url, data[CONF_API_TOKEN], taxa, float(opts.get(CONF_ALVO_FIM_S, DEFAULT_ALVO_FIM_S)))
+            if falantes.ignorar_outras_vozes
+            else None
+        )
         audio = bytearray()
 
         async def copia():
@@ -97,13 +115,21 @@ class OrquestradorSTT(stt.SpeechToTextEntity):
                 async for chunk in stream:
                     audio.extend(chunk)
                     yield chunk
+                    if escuta:
+                        escuta.alimentar(chunk)
+                        if escuta.encerrar:
+                            # Só sobrou outra voz (TV): para de ouvir e a transcrição fecha.
+                            break
             finally:
-                # Fim da fala: identifica em paralelo com o fim da transcrição.
-                falantes.iniciar(
-                    hass.async_create_background_task(
-                        identificar(async_get_clientsession(hass), url, data[CONF_API_TOKEN], bytes(audio), int(metadata.sample_rate)),
-                        "orquestrador_identificar_falante",
+                if escuta:
+                    escuta.fechar()
+                if identificar_ligado:
+                    # Fim da fala: identifica em paralelo com o fim da transcrição.
+                    falantes.iniciar(
+                        hass.async_create_background_task(
+                            identificar(async_get_clientsession(hass), url, data[CONF_API_TOKEN], bytes(audio), taxa),
+                            "orquestrador_identificar_falante",
+                        )
                     )
-                )
 
         return await base.internal_async_process_audio_stream(metadata, copia())

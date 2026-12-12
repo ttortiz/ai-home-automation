@@ -25,3 +25,11 @@ VOZ_PORTA = 8100
 # paralelo com o fim da transcrição, então normalmente já terminou.
 VOZ_ESPERA_S = 1.5
 VOZ_TIMEOUT_S = 5
+
+# Escuta só de quem começou a falar: encerra a escuta quando, depois de a pessoa
+# falar, só sobra outra voz (TV, outra pessoa) por este tempo.
+CONF_ALVO_FIM_S = "alvo_fim_s"
+DEFAULT_ALVO_FIM_S = 1.0
+# Trechos de 1,5 s comparados a cada 0,5 s.
+ALVO_JANELA_S = 1.5
+ALVO_PASSO_S = 0.5

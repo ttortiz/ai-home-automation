@@ -10,7 +10,9 @@ import hmac
 import json
 import logging
 import os
+import threading
 import time
+import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,7 +23,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
 from voz.audio import TAXA, ler_wav, para_wav, pcm16_para_float, reamostrar
-from voz.perfis import Perfis, id_valido
+from voz.perfis import Perfis, id_valido, normalizar
 
 log = logging.getLogger("voz")
 PAGINA = Path(__file__).parent / "pagina.html"
@@ -40,6 +42,12 @@ class Config:
     recentes: int = field(default_factory=lambda: int(os.environ.get("VOZ_RECENTES", "30")))
     # Falas mais curtas que isso não são identificadas: dão resultado ruim.
     minimo_s: float = field(default_factory=lambda: float(os.environ.get("VOZ_MINIMO_S", "0.7")))
+    # Escuta só de quem começou a falar: similaridade mínima de um trecho com a voz de
+    # referência para contar como a mesma pessoa.
+    alvo_limiar: float = field(default_factory=lambda: float(os.environ.get("VOZ_ALVO_LIMIAR", "0.35")))
+    # Volume (RMS, 0 a 1) abaixo do qual o trecho é silêncio, que não conta nem como a
+    # pessoa nem como outra voz.
+    alvo_silencio: float = field(default_factory=lambda: float(os.environ.get("VOZ_ALVO_SILENCIO", "0.01")))
 
 
 def _carregar_ecapa(cfg: Config) -> Embedder:
@@ -68,8 +76,23 @@ def criar_app(cfg: Config | None = None, carregar_modelo: Callable[[Config], Emb
         if not hmac.compare_digest(x_api_key, cfg.api_token):
             raise HTTPException(401, "Token inválido.")
 
+    trava = threading.Lock()  # um cálculo por vez: o Mac não ganha nada rodando vários juntos
+
+    def _embedding(audio: np.ndarray) -> np.ndarray:
+        with trava:
+            return app.state.modelo(audio)
+
     async def embedding(audio: np.ndarray) -> np.ndarray:
-        return await asyncio.to_thread(app.state.modelo, audio)
+        return await asyncio.to_thread(_embedding, audio)
+
+    # Sessões de escuta (uma por pedido de voz): voz de referência e, se ela for de
+    # alguém cadastrado, o perfil dessa pessoa.
+    sessoes: dict[str, dict] = {}
+
+    def _limpar_sessoes() -> None:
+        agora = time.monotonic()
+        for sid in [k for k, v in sessoes.items() if agora - v["quando"] > 120]:
+            del sessoes[sid]
 
     def guardar(audio: np.ndarray, emb: np.ndarray, resultado: dict) -> str | None:
         if cfg.recentes <= 0:
@@ -106,6 +129,52 @@ def criar_app(cfg: Config | None = None, carregar_modelo: Callable[[Config], Emb
         res["ms"] = int((time.monotonic() - inicio) * 1000)
         log.info("identificado", extra={k: res[k] for k in ("falante", "score", "scores", "ms")})
         return res
+
+    @app.post("/v1/escuta", dependencies=[Depends(exigir_token)])
+    async def nova_escuta():
+        """Começa uma escuta. O HA manda trechos da fala enquanto ela acontece e
+        encerra a escuta quando só sobra outra voz (TV, outra pessoa)."""
+        _limpar_sessoes()
+        sid = uuid.uuid4().hex
+        sessoes[sid] = {"quando": time.monotonic(), "ref": None, "perfil": None, "pessoa": None}
+        return {"escuta": sid}
+
+    @app.post("/v1/escuta/{sid}/trecho", dependencies=[Depends(exigir_token)])
+    async def trecho(sid: str, request: Request, sample_rate: int = TAXA):
+        """Corpo: o último trecho da fala (uns 1,5 s), PCM de 16 bits mono.
+        estado: silencio, referencia (primeiro trecho com voz), alvo ou outra."""
+        sessao = sessoes.get(sid)
+        if sessao is None:
+            raise HTTPException(404, "Escuta não encontrada.")
+        inicio = time.monotonic()
+        sessao["quando"] = inicio
+        audio = reamostrar(pcm16_para_float(await request.body()), sample_rate)
+        rms = float(np.sqrt(np.mean(audio**2))) if len(audio) else 0.0
+        if rms < cfg.alvo_silencio:
+            return {"estado": "silencio", "rms": round(rms, 4), "ms": int((time.monotonic() - inicio) * 1000)}
+        e = normalizar(await embedding(audio))
+        res: dict = {"rms": round(rms, 4)}
+        if sessao["ref"] is None:
+            sessao["ref"] = e
+            quem = app.state.perfis.identificar(e, cfg.limiar, cfg.margem)
+            if quem["falante"]:
+                sessao["pessoa"] = quem["falante"]
+                sessao["perfil"] = app.state.perfis.centro(quem["falante"])
+            res.update(estado="referencia", pessoa=sessao["pessoa"])
+        else:
+            sims = [float(np.dot(e, sessao["ref"]))]
+            if sessao["perfil"] is not None:
+                sims.append(float(np.dot(e, sessao["perfil"])))
+            sim = max(sims)
+            res.update(estado="alvo" if sim >= cfg.alvo_limiar else "outra", sim=round(sim, 3))
+        res["ms"] = int((time.monotonic() - inicio) * 1000)
+        log.info("escuta_trecho", extra={"escuta": sid[:8], **res})
+        return res
+
+    @app.delete("/v1/escuta/{sid}", dependencies=[Depends(exigir_token)])
+    async def fim_escuta(sid: str):
+        sessoes.pop(sid, None)
+        return {"ok": True}
 
     @app.get("/v1/pessoas", dependencies=[Depends(exigir_token)])
     async def pessoas():

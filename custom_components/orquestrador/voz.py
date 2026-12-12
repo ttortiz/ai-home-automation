@@ -56,6 +56,8 @@ async def identificar(
 class Falantes:
     def __init__(self) -> None:
         self._tarefa: asyncio.Future[dict] | None = None
+        # Interruptor "Ignorar outras vozes" (switch.py), lido pela fala para texto.
+        self.ignorar_outras_vozes = False
         self._quando = 0.0
 
     def iniciar(self, tarefa: "asyncio.Future[dict]") -> None:

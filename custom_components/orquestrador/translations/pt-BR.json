@@ -38,7 +38,8 @@
         "data": {
           "identificar_falante": "Identificar quem está falando",
           "voz_url": "Endereço do serviço de voz (porta 8100)",
-          "stt_base": "Transcrição usada de fato (ex.: Home Assistant Cloud)"
+          "stt_base": "Transcrição usada de fato (ex.: Home Assistant Cloud)",
+          "alvo_fim_s": "Com 'Ignorar outras vozes' ligado: segundos só com outra voz (TV) para parar de ouvir"
         }
       }
     }
