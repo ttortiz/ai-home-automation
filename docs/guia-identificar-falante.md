@@ -71,6 +71,25 @@ A página mostra, em cada fala recente, a pontuação de cada pessoa (0 a 1). Pa
 
 Frases muito curtas (menos de 0,7 segundo, como "pare") não são identificadas.
 
+## I5. Ignorar outras vozes (TV ligada)
+
+Com a TV ligada, o HA continua ouvindo vozes e o BOX não para de escutar. Com o interruptor **Ignorar outras vozes** ligado (entidade `switch` do Orquestrador de IA), o assistente passa a escutar só quem começou a falar:
+
+- Enquanto o áudio vai para a transcrição, a cada 0,5 s um trecho de 1,5 s vai para o serviço de voz. O primeiro trecho com voz vira a referência (e, se for de alguém cadastrado, vale também o perfil dessa pessoa).
+- Quando, depois de a pessoa falar, só sobra outra voz por 1 s (opção "segundos só com outra voz" nas opções da integração), a escuta acaba e a transcrição fecha.
+- Silêncio não conta. Uma pausa para pensar não encerra a escuta, a não ser que a TV esteja falando durante a pausa.
+
+As comparações rodam em paralelo e não atrasam o áudio. Cada uma leva uns 30 a 100 ms no Mac mini. Se o serviço de voz falhar, a escuta segue normal. Funciona sem a identificação de quem fala ligada, mas a entidade **Fala com identificação de voz** precisa ser a fala para texto do assistente.
+
+**Se aumentar a latência ou cortar a fala:** desligue o interruptor. Para ajustar:
+
+- Corta a pessoa no meio da frase: suba os segundos nas opções da integração (1,5 ou 2) ou desça `VOZ_ALVO_LIMIAR` no `.env` (padrão 0,35).
+- Não para com a TV ligada: suba `VOZ_ALVO_LIMIAR` (0,45). Se a TV estiver baixa, desça `VOZ_ALVO_SILENCIO` (padrão 0,01), que é o volume abaixo do qual um trecho conta como silêncio.
+
+O log do serviço de voz (`docker compose logs -f voz`) mostra cada trecho (`escuta_trecho`) com o estado, a similaridade e o tempo. O log do HA mostra "Escuta encerrada" com a sequência de trechos quando a escuta acaba por causa de outra voz.
+
+Limite: duas pessoas falando ao mesmo tempo ainda passam como a mesma fala.
+
 ## Desligar
 
 - **Só a identificação:** nas opções da integração, desligue "Identificar quem está falando". A entidade passa a só repassar o áudio.

@@ -10,12 +10,14 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .client import OrquestradorError, check_health, send_message
 from .const import (
+    CONF_ALVO_FIM_S,
     CONF_API_TOKEN,
     CONF_IDENTIFICAR,
     CONF_STT_BASE,
     CONF_URL,
     CONF_USER_ID,
     CONF_VOZ_URL,
+    DEFAULT_ALVO_FIM_S,
     DEFAULT_STT_BASE,
     DEFAULT_USER_ID,
     DOMAIN,
@@ -96,6 +98,9 @@ class OrquestradorOptionsFlow(OptionsFlow):
                 ): str,
                 vol.Required(CONF_STT_BASE, default=opts.get(CONF_STT_BASE, DEFAULT_STT_BASE)): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="stt")
+                ),
+                vol.Required(CONF_ALVO_FIM_S, default=opts.get(CONF_ALVO_FIM_S, DEFAULT_ALVO_FIM_S)): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=0.5, max=5, step=0.5, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX)
                 ),
             }
         )

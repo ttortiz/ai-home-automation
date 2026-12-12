@@ -1,5 +1,6 @@
 """Orquestrador de IA: agente de conversa do HA que repassa o pedido ao orquestrador,
-fala para texto que identifica quem está falando (opcional) e canais de aviso
+fala para texto que identifica quem está falando e ignora outras vozes (opcionais),
+o interruptor dessa escuta e canais de aviso
 (Telegram e alto-falantes) como entidades notify."""
 
 from homeassistant.config_entries import ConfigEntry
@@ -8,7 +9,7 @@ from homeassistant.core import HomeAssistant
 
 from .voz import Falantes
 
-PLATFORMS = [Platform.CONVERSATION, Platform.NOTIFY, Platform.STT]
+PLATFORMS = [Platform.CONVERSATION, Platform.NOTIFY, Platform.STT, Platform.SWITCH]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

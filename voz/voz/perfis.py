@@ -83,6 +83,12 @@ class Perfis:
             self._salvar()
             return True
 
+    def centro(self, pessoa: str) -> np.ndarray | None:
+        p = self.pessoas.get(pessoa)
+        if not p or not p["amostras"]:
+            return None
+        return normalizar(np.mean([normalizar(np.array(a)) for a in p["amostras"]], axis=0))
+
     def identificar(self, emb: np.ndarray, limiar: float, margem: float) -> dict:
         """Quem tem a voz mais parecida. `falante` fica None se ninguém passar do
         limiar, ou se os dois mais parecidos estiverem perto demais um do outro."""
@@ -90,8 +96,7 @@ class Perfis:
         scores = {}
         for pid, p in self.pessoas.items():
             if p["amostras"]:
-                centro = normalizar(np.mean([normalizar(np.array(a)) for a in p["amostras"]], axis=0))
-                scores[pid] = round(float(np.dot(e, centro)), 3)
+                scores[pid] = round(float(np.dot(e, self.centro(pid))), 3)
         ordem = sorted(scores, key=scores.get, reverse=True)
         res = {"falante": None, "nome": None, "score": None, "scores": scores}
         if not ordem:
